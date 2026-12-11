@@ -9,9 +9,12 @@ COPY public ./public
 COPY src ./src
 RUN npm run build
 
-FROM composer:2 AS vendor
+FROM php:8.4-cli-alpine AS vendor
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+RUN apk add --no-cache git unzip icu-libs && apk add --no-cache --virtual .build-deps icu-dev && docker-php-ext-install intl && apk del .build-deps
 WORKDIR /app
-COPY api/composer.json ./
+COPY api/composer.* ./
+ENV COMPOSER_ALLOW_SUPERUSER=1
 RUN composer install --no-dev --prefer-dist --no-interaction --no-progress --optimize-autoloader --no-scripts
 
 FROM php:8.4-fpm-alpine AS api
