@@ -79,7 +79,7 @@ async function updateLight(light: Light, payload: LightUpdate) {
 }
 
 async function turnAllLightsOff() {
-  const active = rooms.value.flatMap((item) => item.lights).filter((light) => light.on && light.status !== 'offline')
+  const active = rooms.value.flatMap((item) => item.lights).filter((light) => light.on && light.status !== 'offline' && light.status !== 'updating')
   await Promise.all(active.map((light) => updateLight(light, { on: false })))
 }
 
@@ -148,6 +148,10 @@ async function recallScene(scene: HueScene) {
       </div>
     </section>
 
+    <div v-if="rooms.length && !loading" class="section-title">
+      <span>{{ totalLightsOn }} lumière(s) allumée(s) dans la maison</span>
+      <button type="button" class="secondary-button" :disabled="!totalLightsOn" @click="turnAllLightsOff">Tout éteindre</button>
+    </div>
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-if="loading">Chargement des équipements…</p>
 
