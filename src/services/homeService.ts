@@ -1,11 +1,10 @@
-import { indoor, outdoor, rooms, spotify, upstairs, weather } from '../data/mock'
 import type { Room, SensorSnapshot, SpotifySnapshot, WeatherSnapshot } from '../types/home'
 
 export interface DashboardData {
-  indoor: SensorSnapshot
-  outdoor: SensorSnapshot
-  upstairs: SensorSnapshot
-  weather: WeatherSnapshot
+  indoor: SensorSnapshot | null
+  outdoor: SensorSnapshot | null
+  upstairs: SensorSnapshot | null
+  weather: WeatherSnapshot | null
   spotify: SpotifySnapshot
   rooms: Room[]
 }
@@ -55,29 +54,32 @@ function mapDashboard(raw: DashboardApiResponse): DashboardData {
   const floorSensor = indoorSensors.find((sensor) => sensor.name.toLowerCase().includes('etage') || sensor.name.toLowerCase().includes('étage')) ?? indoorSensors.find((sensor) => sensor.id !== mainIndoor?.id)
 
   return {
-    indoor: mainIndoor ? { room: mainIndoor.name, temperature: mainIndoor.temperature, humidity: mainIndoor.humidity ?? indoor.humidity, co2: mainIndoor.co2 ?? undefined, pressure: mainIndoor.pressure ?? undefined, status: 'good' } : structuredClone(indoor),
-    upstairs: floorSensor ? { room: floorSensor.name, temperature: floorSensor.temperature, humidity: floorSensor.humidity ?? upstairs.humidity, status: 'good' } : structuredClone(upstairs),
-    outdoor: outdoorSensor ? { room: outdoorSensor.name, temperature: outdoorSensor.temperature, humidity: outdoorSensor.humidity ?? outdoor.humidity, status: 'good' } : structuredClone(outdoor),
+    indoor: mainIndoor ? { room: mainIndoor.name, temperature: mainIndoor.temperature!, humidity: mainIndoor.humidity ?? NaN, co2: mainIndoor.co2 ?? undefined, pressure: mainIndoor.pressure ?? undefined, status: 'good' } : null,
+    upstairs: floorSensor ? { room: floorSensor.name, temperature: floorSensor.temperature!, humidity: floorSensor.humidity ?? NaN, status: 'good' } : null,
+    outdoor: outdoorSensor ? { room: outdoorSensor.name, temperature: outdoorSensor.temperature!, humidity: outdoorSensor.humidity ?? NaN, status: 'good' } : null,
     weather: raw.weather.available ? {
-      temperature: raw.weather.temperature ?? weather.temperature,
-      apparentTemperature: raw.weather.apparentTemperature ?? weather.apparentTemperature,
+      temperature: raw.weather.temperature ?? NaN,
+      apparentTemperature: raw.weather.apparentTemperature ?? NaN,
       label: 'Prévisions locales',
-      min: raw.weather.min ?? weather.min,
-      max: raw.weather.max ?? weather.max,
-      rainProbability: raw.weather.rainProbability ?? weather.rainProbability,
+      min: raw.weather.min ?? NaN,
+      max: raw.weather.max ?? NaN,
+      rainProbability: raw.weather.rainProbability ?? NaN,
       hourly: (raw.weather.hourly ?? []).map((hour) => ({ time: hour.time, temperature: hour.temperature, condition: hour.rainProbability > 50 ? 'rain' : 'cloudy' as const })),
-    } : structuredClone(weather),
+    } : null,
     spotify: raw.spotify.available && raw.spotify.track
       ? { connected: true, isPlaying: raw.spotify.isPlaying ?? false, deviceName: raw.spotify.device?.name, deviceType: raw.spotify.device?.type, volumePercent: raw.spotify.device?.volumePercent, ...raw.spotify.track }
-      : { ...structuredClone(spotify), connected: raw.spotify.available, isPlaying: false },
-    rooms: structuredClone(rooms),
+      : { title: 'Aucune lecture', artist: '', album: '', coverUrl: '', progressMs: 0, durationMs: 0, connected: raw.spotify.available, isPlaying: false },
+    rooms: [],
   }
 }
 
 export const homeService = {
   async getDashboard(): Promise<DashboardData> {
-    try { return mapDashboard(await api<DashboardApiResponse>('/api/dashboard')) }
-    catch { return structuredClone({ indoor, outdoor, upstairs, weather, spotify, rooms }) }
+    return mapDashboard(await api<DashboardApiResponse>('/api/dashboard'))
+  },
+  async getOverview() {
+    const raw = await api<DashboardApiResponse>('/api/dashboard')
+    return { dashboard: mapDashboard(raw), climate: raw.sensors.items ?? [] }
   },
   async getClimate(): Promise<{ available: boolean; items: ClimateSensor[] }> {
     try {
@@ -88,8 +90,7 @@ export const homeService = {
     }
   },
   async getRooms(): Promise<Room[]> {
-    try { return await api<Room[]>('/api/rooms') }
-    catch { return structuredClone(rooms) }
+    return api<Room[]>('/api/rooms')
   },
 }
 
