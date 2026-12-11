@@ -14,10 +14,11 @@ const spotify = computed(() => dashboard.value?.spotify)
 const weather = computed(() => dashboard.value?.weather)
 const lightsOn = computed(() => hueRooms.value.flatMap((room) => room.lights).filter((light) => light.on).length)
 const shuttersOpen = computed(() => hueRooms.value.flatMap(room => room.shutters).filter(shutter => shutter.position > 0).length)
-const temperatures = computed(() => {
-  const wanted = ['salon', 'etage', 'étage', 'jardin']
-  return wanted.map((name) => climate.value.find((sensor) => sensor.name.toLowerCase().includes(name) && sensor.temperature !== null)).filter((sensor, index, list) => sensor && list.indexOf(sensor) === index).slice(0, 3) as ClimateSensor[]
-})
+const temperatures = computed(() => [
+  { name: 'Salon', sensor: climate.value.find(sensor => sensor.kind === 'indoor' && sensor.name.toLowerCase().includes('salon')) },
+  { name: 'Étage', sensor: climate.value.find(sensor => sensor.kind === 'indoor' && /[eé]tage/i.test(sensor.name)) },
+])
+const rain = computed(() => climate.value.find(sensor => sensor.kind === 'rain'))
 const wind = computed(() => climate.value.find((sensor) => sensor.kind === 'wind'))
 
 async function refreshDashboard() {
@@ -91,22 +92,34 @@ onBeforeUnmount(() => {
       </article>
 
       <div class="home-climate-summary">
-        <RouterLink v-for="sensor in temperatures" :key="sensor.id" to="/climat" class="panel climate-zone">
-          <div class="card-eyebrow">{{ sensor.kind === 'outdoor' ? 'Extérieur · Netatmo' : 'Intérieur · Netatmo' }}</div>
-          <h2>{{ sensor.name }}</h2>
-          <div class="climate-zone-value">{{ sensor.temperature?.toFixed(1) }}°</div>
+        <RouterLink v-for="{ name, sensor } in temperatures" :key="name" to="/climat" class="panel climate-zone" :class="{ 'climate-card--offline': !sensor?.reachable }">
+          <div class="card-eyebrow">Intérieur · Netatmo</div>
+          <h2>{{ name }}</h2>
+          <div class="climate-zone-value">{{ sensor?.reachable && sensor.temperature != null ? sensor.temperature.toFixed(1) + '°' : '—' }}</div>
           <div class="climate-zone-meta">
-            <span><Droplets :size="14" /> {{ sensor.humidity ?? '—' }}%</span>
-            <span v-if="sensor.co2 !== null">{{ sensor.co2 }} ppm CO₂</span>
+            <template v-if="sensor?.reachable">
+              <span><Droplets :size="14" /> {{ sensor.humidity != null ? sensor.humidity + '%' : '—' }}</span>
+              <span v-if="sensor.co2 != null">{{ sensor.co2 }} ppm CO₂</span>
+            </template>
+            <span v-else>{{ sensor ? 'Capteur hors ligne' : 'Mesure indisponible' }}</span>
           </div>
         </RouterLink>
         <RouterLink to="/climat" class="panel climate-zone wind-summary" :class="{ offline: wind && !wind.reachable }">
           <div class="card-eyebrow">Extérieur · Netatmo</div>
           <h2>Vent</h2>
-          <div class="wind-summary-value"><Wind :size="28" /><strong>{{ wind?.windStrength !== null && wind?.windStrength !== undefined ? wind.windStrength + ' km/h' : '—' }}</strong></div>
+          <div class="wind-summary-value"><Wind :size="28" /><strong>{{ wind?.reachable && wind.windStrength != null ? wind.windStrength + ' km/h' : '—' }}</strong></div>
           <div class="climate-zone-meta">
-            <span v-if="wind?.gustStrength !== null && wind?.gustStrength !== undefined">Rafales {{ wind.gustStrength }} km/h</span>
+            <span v-if="wind?.reachable && wind.gustStrength != null">Rafales {{ wind.gustStrength }} km/h</span>
             <span v-else>{{ wind?.reachable === false ? 'Capteur hors ligne' : 'Mesure indisponible' }}</span>
+          </div>
+        </RouterLink>
+        <RouterLink to="/climat" class="panel climate-zone wind-summary" :class="{ offline: !rain?.reachable }">
+          <div class="card-eyebrow">Extérieur · Netatmo</div>
+          <h2>Pluie</h2>
+          <div class="wind-summary-value"><CloudRain :size="28" /><strong>{{ rain?.reachable && rain.rain != null ? rain.rain.toFixed(1) + ' mm' : '—' }}</strong></div>
+          <div class="climate-zone-meta">
+            <span v-if="rain?.reachable && rain.rain24h != null">24 h : {{ rain.rain24h.toFixed(1) }} mm</span>
+            <span v-else>{{ rain?.reachable === false ? 'Capteur hors ligne' : 'Mesure indisponible' }}</span>
           </div>
         </RouterLink>
       </div>
