@@ -79,3 +79,41 @@
 
 /* Home weather + 2x2 Netatmo layout */
 .home-overview{display:grid;grid-template-columns:1.15fr 1fr;gap:15px;margin-bottom:15px;align-items:stretch}.home-overview>.weather-card{min-height:0;height:100%}.home-overview .home-climate-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px;margin:0}.home-overview .climate-zone{min-height:0;padding:16px}.home-overview .climate-zone-value{font-size:2.2rem;margin:10px 0 8px}.home-overview .wind-summary-value{margin:10px 0 8px}.home-overview .climate-zone-meta{font-size:.74rem;gap:9px}@media(max-width:900px){.home-overview{grid-template-columns:1fr}.home-overview .home-climate-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:520px){.home-overview .home-climate-summary{grid-template-columns:1fr}}
+
+
+/* Lenovo 10.1" landscape: preserve the existing visual system. */
+@media (min-width: 720px) and (orientation: landscape) {
+  .dashboard-page .home-overview { grid-template-columns: minmax(0,1.15fr) minmax(0,1fr); gap: 10px; margin-bottom: 10px; }
+  .dashboard-page .home-climate-summary { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
+  .dashboard-page .dashboard-grid--compact { grid-template-columns: minmax(0,1.7fr) minmax(0,1fr); }
+  .dashboard-page .dashboard-grid--compact > * { grid-column: auto; min-width: 0; }
+  .climate-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .room-tabs { max-width: 75%; }
+  .track-info { min-width: 0; overflow-wrap: anywhere; }
+}
+@media (min-width: 720px) and (orientation: landscape) and (max-height: 700px) {
+  .dashboard-page { padding-top: 6px; padding-bottom: 8px; }
+  .dashboard-page .topbar { min-height: 44px; }
+  .dashboard-page .hero { padding: 10px 0; }
+  .dashboard-page .hero h1 { font-size: clamp(1.7rem,3vw,2.4rem); }
+  .dashboard-page .panel { padding: 12px; }
+  .dashboard-page .weather-main { margin: 10px 0; }
+  .dashboard-page .weather-temperature { font-size: 3rem; }
+  .dashboard-page .hourly-item { padding: 7px; gap: 4px; }
+  .dashboard-page .climate-zone-value { font-size: 1.8rem; margin: 6px 0; }
+  .dashboard-page .wind-summary-value { margin: 6px 0; }
+  .dashboard-page .spotify-card,.dashboard-page .home-state-card { min-height: 0; }
+  .dashboard-page .now-playing { grid-template-columns: 84px minmax(0,1fr); gap: 12px; margin-top: 8px; }
+  .dashboard-page .album-cover { width: 84px; height: 84px; }
+  .dashboard-page .state-row { margin-top: 7px; }
+  .dashboard-page .primary-button { margin-top: 8px; }
+  .control-heading { padding: 14px 0; }
+}
+@media (pointer: coarse) {
+  .player-controls button,.secondary-button,.compact-action,.primary-button { min-height: 44px; }
+  .player-controls button { min-width: 44px; }
+  .device-slider input,.volume-control input { min-height: 36px; }
+  .nav-item { min-height: 48px; }
+}
+button:focus-visible,a:focus-visible,input:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+button:disabled { cursor: not-allowed; opacity: .55; }
