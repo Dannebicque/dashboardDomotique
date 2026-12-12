@@ -79,7 +79,7 @@ final readonly class SpotifyController
         }
         try {
             return new JsonResponse($this->spotify->search($query, $type));
-        } catch (\\RuntimeException $e) {
+        } catch (\RuntimeException $e) {
             return new JsonResponse(['error' => 'Recherche Spotify indisponible.'], 502);
         }
     }
@@ -99,7 +99,7 @@ final readonly class SpotifyController
             if ($queue) $this->spotify->enqueue($uri, $device);
             else $this->spotify->playUri($uri, $device);
             return new JsonResponse(null, 204);
-        } catch (\\RuntimeException $e) {
+        } catch (\RuntimeException $e) {
             return new JsonResponse(['error' => 'Commande Spotify refusée ou appareil indisponible.'], 502);
         }
     }
