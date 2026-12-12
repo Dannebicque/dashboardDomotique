@@ -13,6 +13,9 @@ const hueRooms = ref<DashboardData['rooms']>([])
 const hueAvailable = ref(false)
 const spotify = computed(() => dashboard.value?.spotify)
 const weather = computed(() => dashboard.value?.weather)
+const outdoor = computed(() => climate.value.find(sensor => sensor.kind === 'outdoor' && sensor.reachable && sensor.temperature != null && Number.isFinite(sensor.temperature)))
+const outdoorTemperature = computed(() => outdoor.value?.temperature ?? (displayPreferences.showWeather ? weather.value?.temperature : null))
+const formatTemperature = (value: number | null | undefined) => value != null && Number.isFinite(value) ? value.toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '°C' : '—'
 const lightsOn = computed(() => hueRooms.value.flatMap((room) => room.lights).filter((light) => light.on).length)
 const shuttersOpen = computed(() => hueRooms.value.flatMap(room => room.shutters).filter(shutter => shutter.position > 0).length)
 const temperatures = computed(() => [
@@ -82,18 +85,25 @@ onBeforeUnmount(() => {
       <div class="hero-summary"><House :size="22" /><span>{{ error || (!hueAvailable ? 'Éclairage indisponible' : 'Maison connectée') }}</span></div>
     </section>
 
-    <section class="home-overview" :class="{ 'weather-hidden': !displayPreferences.showWeather }">
-      <article v-if="displayPreferences.showWeather" class="panel weather-card">
+    <section class="home-overview">
+      <article class="panel weather-card">
         <div class="panel-heading">
-          <div><div class="card-eyebrow">Prévisions</div><h2>Météo</h2></div>
+          <div><div class="card-eyebrow">{{ outdoor ? 'Extérieur · Netatmo' : displayPreferences.showWeather && weather ? 'Extérieur · Open-Meteo' : 'Extérieur · Netatmo indisponible' }}</div><h2>{{ displayPreferences.showWeather ? 'Météo' : 'Température extérieure' }}</h2></div>
           <CloudRain :size="26" />
         </div>
-        <div v-if="weather" class="weather-main">
-          <div><div class="weather-temperature">{{ weather.temperature }}°</div><div class="weather-label">{{ weather.label }}</div></div>
-          <div class="weather-range">{{ weather.min }}° / {{ weather.max }}°</div>
+        <div class="weather-main">
+          <div>
+            <div class="weather-temperature">{{ formatTemperature(outdoorTemperature) }}</div>
+            <div class="weather-label">{{ outdoor ? 'Mesure locale' : displayPreferences.showWeather && weather ? 'Estimation météo' : 'Mesure indisponible' }}</div>
+            <div v-if="outdoor?.humidity != null" class="climate-zone-meta"><span><Droplets :size="14" /> {{ outdoor.humidity }} % d’humidité</span></div>
+          </div>
+          <div v-if="displayPreferences.showWeather && weather" class="weather-range">
+            <div class="card-eyebrow">Prévisions du jour</div>
+            {{ formatTemperature(weather.min) }} / {{ formatTemperature(weather.max) }}
+          </div>
         </div>
-        <p v-else>Météo indisponible</p>
-        <div v-if="weather" class="hourly-list">
+        <p v-if="displayPreferences.showWeather && !weather">Prévisions indisponibles</p>
+        <div v-if="displayPreferences.showWeather && weather" class="hourly-list">
           <div v-for="hour in weather.hourly" :key="hour.time" class="hourly-item"><span>{{ hour.time }}</span><strong>{{ hour.temperature }}°</strong></div>
         </div>
       </article>
