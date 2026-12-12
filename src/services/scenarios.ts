@@ -1,11 +1,17 @@
 import { ref } from 'vue'
+import { Zap, Moon, Sunrise, Clapperboard, DoorOpen, Music, Lightbulb, House } from 'lucide-vue-next'
 import { realHomeApi, integrationApi, scenarioApi } from './homeService'
 
 export type ScenarioAction =
   | { kind: 'light'; id: string; label: string; on: boolean; brightness?: number }
   | { kind: 'scene'; id: string; label: string }
   | { kind: 'music'; command: 'play' | 'pause' }
-export interface Scenario { id: string; name: string; pinned: boolean; actions: ScenarioAction[] }
+export const scenarioIcons = { zap: Zap, moon: Moon, sunrise: Sunrise, cinema: Clapperboard, departure: DoorOpen, music: Music, light: Lightbulb, home: House }
+export const scenarioColors = ['#9ecb7d', '#e5c080', '#a4addc', '#c1a0d8', '#79c5c0', '#e4a29b']
+export interface Scenario { id: string; name: string; pinned: boolean; actions: ScenarioAction[]; icon?: keyof typeof scenarioIcons; color?: string }
+export function scenarioIcon(s: Scenario) { return s.icon && Object.prototype.hasOwnProperty.call(scenarioIcons, s.icon) ? scenarioIcons[s.icon] : Zap }
+export function scenarioColor(s: Scenario) { return s.color && scenarioColors.includes(s.color) ? s.color : 'var(--accent)' }
+export function newScenarioId() { return crypto.randomUUID?.() ?? Date.now().toString(36) + Math.random().toString(36).slice(2) }
 const key = 'dashboard-scenarios-v1'
 function read(): Scenario[] {
   try {
