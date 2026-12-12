@@ -3,9 +3,12 @@ import { Zap, Moon, Sunrise, Clapperboard, DoorOpen, Music, Lightbulb, House } f
 import { scenarioApi } from './homeService'
 
 export type ScenarioAction =
-  | { kind: 'light'; id: string; label: string; on: boolean; brightness?: number }
+  | { kind: 'light' | 'room'; id: string; label: string; on: boolean; brightness?: number }
   | { kind: 'scene'; id: string; label: string }
   | { kind: 'music'; command: 'play' | 'pause' }
+  | { kind: 'all_off' }
+  | { kind: 'volume'; volume: number }
+  | { kind: 'playlist'; uri: string; label: string }
 export const scenarioIcons = { zap: Zap, moon: Moon, sunrise: Sunrise, cinema: Clapperboard, departure: DoorOpen, music: Music, light: Lightbulb, home: House }
 export const scenarioColors = ['#9ecb7d', '#e5c080', '#a4addc', '#c1a0d8', '#79c5c0', '#e4a29b']
 export interface Scenario { id: string; name: string; pinned: boolean; actions: ScenarioAction[]; icon?: keyof typeof scenarioIcons; color?: string }
@@ -52,8 +55,12 @@ export async function saveScenarios(next: Scenario[]) {
   } finally { scenarioSaving.value = false }
 }
 export function actionLabel(action: ScenarioAction): string {
-  if (action.kind === 'light') return action.label + (action.on ? ' · Allumer' + (action.brightness !== undefined ? ' ' + action.brightness + '%' : '') : ' · Éteindre')
+  if (action.kind === 'light' || action.kind === 'room') return action.label + (action.on ? ' · Allumer' + (action.brightness !== undefined ? ' ' + action.brightness + '%' : '') : ' · Éteindre')
   if (action.kind === 'scene') return 'Ambiance Hue · ' + action.label
+  if (action.kind === 'all_off') return 'Hue · Éteindre toute la maison'
+  if (action.kind === 'volume') return 'Spotify · Volume ' + action.volume + '%'
+  if (action.kind === 'playlist') return 'Spotify · ' + action.label
+  if (action.kind !== 'music') return 'Action inconnue'
   return action.command === 'play' ? 'Spotify · Reprendre' : 'Spotify · Pause'
 }
 export async function runScenario(scenario: Scenario) {
