@@ -85,6 +85,22 @@ final readonly class SpotifyClient
         $this->request('PUT', '/v1/me/player', ['device_ids' => [$deviceId], 'play' => true]);
     }
 
+    public function search(string $query, string $type): array
+    {
+        return $this->request('GET', '/v1/search?'.http_build_query(['q' => $query, 'type' => $type, 'limit' => 5]));
+    }
+
+    public function playUri(string $uri, string $deviceId): void
+    {
+        $body = str_starts_with($uri, 'spotify:track:') ? ['uris' => [$uri]] : ['context_uri' => $uri];
+        $this->request('PUT', '/v1/me/player/play?device_id='.rawurlencode($deviceId), $body);
+    }
+
+    public function enqueue(string $uri, string $deviceId): void
+    {
+        $this->request('POST', '/v1/me/player/queue?'.http_build_query(['uri' => $uri, 'device_id' => $deviceId]));
+    }
+
     private function request(string $method, string $path, ?array $json = null): array
     {
         $refreshToken = $this->tokens->get('spotify');
