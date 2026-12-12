@@ -101,6 +101,17 @@ final readonly class SpotifyClient
         $this->request('POST', '/v1/me/player/queue?'.http_build_query(['uri' => $uri, 'device_id' => $deviceId]));
     }
 
+    public function library(string $kind): array
+    {
+        $path = match ($kind) {
+            'playlists' => '/v1/me/playlists?limit=20',
+            'favorites' => '/v1/me/tracks?limit=20',
+            'recent' => '/v1/me/player/recently-played?limit=20',
+            default => throw new \InvalidArgumentException('Unsupported library category.'),
+        };
+        return $this->request('GET', $path);
+    }
+
     private function request(string $method, string $path, ?array $json = null): array
     {
         $refreshToken = $this->tokens->get('spotify');
