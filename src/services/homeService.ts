@@ -228,3 +228,8 @@ export const settingsApi = {
   configureTahoma: (token: string) => api<{ configured: boolean }>('/api/integrations/tahoma', { method: 'PUT', body: JSON.stringify({ token }) }),
   disconnectTahoma: () => api<void>('/api/integrations/tahoma', { method: 'DELETE' }),
 }
+
+export const scenarioApi = {
+  list: () => api<{ revision: number; scenarios: import('./scenarios').Scenario[] }>('/api/scenarios'),
+  save: (revision: number, scenarios: import('./scenarios').Scenario[]) => api<{ revision: number; scenarios: import('./scenarios').Scenario[] }>('/api/scenarios', { method: 'PUT', body: JSON.stringify({ revision, scenarios }) }),
+}
