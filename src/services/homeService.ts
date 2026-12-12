@@ -150,11 +150,32 @@ export const realHomeApi = {
   lights: () => api<ApiLight[]>('/api/lights'),
   rooms: () => api<Room[]>('/api/rooms'),
   hueEvents: (onChange: () => void) => {
-    // Poll until the Hue event stream is isolated from the PHP-FPM pool.
+    let connected = false
+    let debounce: number | undefined
+    let lastStatus = 0
+    const refresh = () => {
+      if (document.visibilityState !== 'visible') return
+      if (debounce !== undefined) return
+      debounce = window.setTimeout(() => { debounce = undefined; onChange() }, 350)
+    }
+    // Vite development keeps polling; only production Nginx routes to the relay.
+    const source = !import.meta.env.DEV && typeof EventSource !== 'undefined' ? new EventSource('/api/integrations/hue/events') : null
+    source?.addEventListener('change', refresh)
+    source?.addEventListener('status', (event) => {
+      try {
+        const next = JSON.parse((event as MessageEvent).data).connected === true
+        if (next && !connected) refresh()
+        connected = next
+        lastStatus = Date.now()
+      } catch { connected = false }
+    })
+    if (source) source.onerror = () => { connected = false }
     const timer = window.setInterval(() => {
-      if (document.visibilityState === 'visible') onChange()
+      if (!connected || Date.now()-lastStatus > 35000) refresh()
     }, 5000)
-    return { close: () => window.clearInterval(timer) }
+    const reconcile = window.setInterval(refresh, 60000)
+    document.addEventListener('visibilitychange', refresh)
+    return { close: () => { source?.close(); window.clearInterval(timer); window.clearInterval(reconcile); if (debounce !== undefined) window.clearTimeout(debounce); document.removeEventListener('visibilitychange',refresh) } }
   },
   scenes: () => api<HueScene[]>('/api/integrations/hue/scenes'),
   recallScene: (id: string) => api<void>(`/api/integrations/hue/scenes/${id}/recall`, { method: 'POST' }),
