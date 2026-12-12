@@ -74,7 +74,7 @@ final readonly class SpotifyController
     {
         $query = trim($request->query->getString('q'));
         $type = $request->query->getString('type', 'track,artist,album,playlist');
-        if (strlen($query) < 3 || strlen($query) > 200 || !in_array($type, ['track,artist,album,playlist', 'track', 'artist', 'album', 'playlist'], true)) {
+        if (strlen($query) < 3 || strlen($query) > 200 || !in_array($type, ['track,artist,album,playlist', 'playlist,album', 'track', 'artist', 'album', 'playlist'], true)) {
             return new JsonResponse(['error' => 'Recherche invalide.'], 400);
         }
         try {
