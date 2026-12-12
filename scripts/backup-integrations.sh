@@ -9,4 +9,5 @@ trap 'rm -f "$tmp"' EXIT
 docker compose exec -T php tar -czf - -C /var/www/api/var/integrations . > "$tmp"
 tar -tzf "$tmp" >/dev/null
 mv "$tmp" "$archive"
+docker compose exec -T php sh -c 'date +%s > var/integrations/.backup-health.tmp && mv var/integrations/.backup-health.tmp var/integrations/backup-health' || echo "Warning: backup created but diagnostic timestamp unavailable" >&2
 echo "Backup: $archive"
