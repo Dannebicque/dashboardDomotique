@@ -24,6 +24,7 @@ final readonly class SpotifyClient
     {
         $data = $this->httpClient->request('POST', 'https://accounts.spotify.com/api/token', [
             'auth_basic' => [$this->clientId, $this->clientSecret],
+            'timeout' => 5, 'max_duration' => 8,
             'body' => ['grant_type' => 'authorization_code', 'code' => $code, 'redirect_uri' => $redirectUri],
         ])->toArray();
 
@@ -119,12 +120,13 @@ final readonly class SpotifyClient
 
         $data = $this->httpClient->request('POST', 'https://accounts.spotify.com/api/token', [
             'auth_basic' => [$this->clientId, $this->clientSecret],
+            'timeout' => 5, 'max_duration' => 8,
             'body' => ['grant_type' => 'refresh_token', 'refresh_token' => $refreshToken],
         ])->toArray();
 
         if (isset($data['refresh_token'])) $this->tokens->put('spotify', (string) $data['refresh_token']);
 
-        $options = ['auth_bearer' => (string) $data['access_token']];
+        $options = ['auth_bearer' => (string) $data['access_token'], 'timeout' => 5, 'max_duration' => 8];
         if (null !== $json) $options['json'] = $json;
         $response = $this->httpClient->request($method, 'https://api.spotify.com'.$path, $options);
         $status = $response->getStatusCode();
