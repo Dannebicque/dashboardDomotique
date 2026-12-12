@@ -43,6 +43,22 @@ final readonly class ScenarioRunner
                             if ($action['on'] && isset($action['brightness'])) $payload['dimming'] = ['brightness' => $action['brightness']];
                             $this->hue->put('light/'.$action['id'], $payload);
                             break;
+                        case 'room':
+                            $room = $this->hue->get('room/'.$action['id'])['data'][0] ?? [];
+                            $this->groupCommand($room, $action['on'], $action['brightness'] ?? null);
+                            break;
+                        case 'all_off':
+                            $home = $this->hue->get('bridge_home')['data'][0] ?? [];
+                            $this->groupCommand($home, false);
+                            break;
+                        case 'volume':
+                            $this->spotify->setVolume($action['volume']);
+                            break;
+                        case 'playlist':
+                            $device = $this->spotify->playback()['device']['id'] ?? null;
+                            if (!is_string($device) || $device === '') throw new \RuntimeException('No active Spotify device.');
+                            $this->spotify->playUri($action['uri'], $device);
+                            break;
                         case 'scene':
                             $this->scenes->recall($action['id']);
                             break;
@@ -60,5 +76,16 @@ final readonly class ScenarioRunner
             }
             return ['status' => 'ok', 'completed' => $completed, 'total' => $total];
         } finally { fclose($lock); }
+    }
+    private function groupCommand(array $resource, bool $on, ?int $brightness = null): void
+    {
+        foreach ($resource['services'] ?? [] as $service) {
+            if (($service['rtype'] ?? null) !== 'grouped_light' || empty($service['rid'])) continue;
+            $payload = ['on' => ['on' => $on]];
+            if ($on && $brightness !== null) $payload['dimming'] = ['brightness' => $brightness];
+            $this->hue->put('grouped_light/'.$service['rid'], $payload);
+            return;
+        }
+        throw new \RuntimeException('Hue grouped light unavailable.');
     }
 }
