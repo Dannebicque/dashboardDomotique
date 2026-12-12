@@ -50,6 +50,8 @@ final readonly class ScenarioStore
         $ids = [];
         foreach ($items as $s) {
             if (!is_array($s) || !is_string($s['id'] ?? null) || !preg_match('/^[a-zA-Z0-9-]{1,80}$/D', $s['id']) || isset($ids[$s['id']]) || !is_string($s['name'] ?? null) || trim($s['name']) === '' || strlen($s['name']) > 240 || !is_bool($s['pinned'] ?? null) || !is_array($s['actions'] ?? null) || !array_is_list($s['actions']) || count($s['actions']) < 1 || count($s['actions']) > 30) return false;
+            if (isset($s['icon']) && !in_array($s['icon'], ['zap', 'moon', 'sunrise', 'cinema', 'departure', 'music', 'light', 'home'], true)) return false;
+            if (isset($s['color']) && !in_array($s['color'], ['#9ecb7d', '#e5c080', '#a4addc', '#c1a0d8', '#79c5c0', '#e4a29b'], true)) return false;
             $ids[$s['id']] = true;
             foreach ($s['actions'] as $a) {
                 if (!is_array($a)) return false;
