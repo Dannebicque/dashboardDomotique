@@ -1,6 +1,6 @@
 import { reactive, ref, watch } from 'vue'
 
-const defaults = { darkMode: true, keepAwake: true, showWeather: true, compactHome: false }
+const defaults = { darkMode: true, keepAwake: true, showWeather: true, compactHome: false, kioskMode: false, autoHome: true, nightMode: false }
 const key = 'dashboard-display-preferences-v1'
 function load() {
   const result = { ...defaults }
@@ -13,6 +13,18 @@ function load() {
   return result
 }
 export const displayPreferences = reactive(load())
+const scheduleKey = 'dashboard-kiosk-schedule-v1'
+function loadSchedule() {
+  const defaults = {start:'22:30',end:'07:00',idleMinutes:5}
+  try {
+    const s=JSON.parse(localStorage.getItem(scheduleKey)??'{}')
+    for(const k of ['start','end'] as const) if(typeof s[k]==='string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(s[k])) defaults[k]=s[k]
+    if([1,2,5,10,15,30].includes(s.idleMinutes)) defaults.idleMinutes=s.idleMinutes
+  } catch {}
+  return defaults
+}
+export const kioskSchedule=reactive(loadSchedule())
+watch(kioskSchedule,()=>{try{localStorage.setItem(scheduleKey,JSON.stringify(kioskSchedule))}catch{}})
 export const wakeStatus = ref('')
 
 let lock: WakeLockSentinel | null = null
@@ -51,3 +63,5 @@ watch(displayPreferences, () => {
 watch(() => displayPreferences.keepAwake, () => void syncWakeLock(), { immediate: true })
 document.addEventListener('visibilitychange', () => void syncWakeLock())
 window.addEventListener('pageshow', () => void syncWakeLock())
+
+window.setInterval(()=>{if(displayPreferences.keepAwake && !lock && document.visibilityState==='visible') void syncWakeLock()},30000)
