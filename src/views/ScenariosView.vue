@@ -11,6 +11,12 @@ const musicError = ref('')
 const musicLoading = ref(false)
 const musicQuery = ref('')
 const volume = ref(30)
+const spotifyDevices = ref<Array<{id:string;name:string}>>([])
+const deviceId = ref('')
+const shuffle = ref(true)
+const repeat = ref<'off'|'context'|'track'>('context')
+async function discoverDevices(){try{spotifyDevices.value=(await integrationApi.spotifyDevices()).devices.filter(d=>!!d.id)}catch{spotifyDevices.value=[]}}
+const deviceOption = () => deviceId.value ? {deviceId:deviceId.value} : {}
 async function discoverMusic() {
   if (musicLoading.value) return
   musicLoading.value = true
@@ -28,7 +34,7 @@ async function discoverMusic() {
 const discoveryError = ref('')
 const error = ref('')
 const draft = ref<Scenario | null>(null)
-const kind = ref<'light' | 'scene' | 'music' | 'room' | 'all_off' | 'playlist' | 'volume'>('light')
+const kind = ref<'light' | 'scene' | 'music' | 'room' | 'all_off' | 'playlist' | 'volume' | 'shuffle' | 'repeat'>('light')
 const target = ref('')
 const on = ref(true)
 const dim = ref(false)
@@ -42,11 +48,12 @@ async function discover() {
   if (s.status === 'fulfilled') scenes.value = s.value
   discoveryError.value = l.status === 'rejected' || s.status === 'rejected' || g.status === 'rejected' ? 'Certains équipements Hue sont indisponibles.' : ''
 }
-onMounted(() => { void discover(); void loadScenarios() })
+onMounted(() => { void discover(); void loadScenarios(); void discoverDevices() })
 function edit(s?: Scenario) {
   error.value = ''
   draft.value = s ? JSON.parse(JSON.stringify(s)) : { id: newScenarioId(), name: '', pinned: true, actions: [] }
   target.value = ''
+  deviceId.value = ''
 }
 function duplicate(s: Scenario) {
   edit(s)
@@ -82,12 +89,14 @@ function add() {
     if (!room) return
     action = { kind: 'room', id: room.id, label: room.name, on: on.value, ...(on.value && dim.value ? { brightness: brightness.value } : {}) }
   } else if (kind.value === 'all_off') action = { kind: 'all_off' }
-  else if (kind.value === 'volume') action = { kind: 'volume', volume: volume.value }
+  else if (kind.value === 'volume') action = { kind: 'volume', volume: volume.value, ...deviceOption() }
+  else if (kind.value === 'shuffle') action = {kind:'shuffle',enabled:shuffle.value,...deviceOption()}
+  else if (kind.value === 'repeat') action = {kind:'repeat',state:repeat.value,...deviceOption()}
   else if (kind.value === 'playlist') {
     const item = playlists.value.find(p => p.uri === target.value)
     if (!item) return
-    action = { kind: 'playlist', uri: item.uri, label: item.name }
-  } else action = { kind: 'music', command: command.value }
+    action = { kind: 'playlist', uri: item.uri, label: item.name, ...deviceOption() }
+  } else action = { kind: 'music', command: command.value, ...deviceOption() }
   draft.value.actions.push(action)
 }
 function move(index: number, offset: number) {
@@ -156,7 +165,7 @@ async function remove(s: Scenario) {
       </ol>
       <h3>Ajouter une action</h3>
       <p v-if="discoveryError" role="status">{{ discoveryError }} <button type="button" class="secondary-button" @click="discover">Réessayer</button></p>
-      <label>Type <select v-model="kind" @change="target = ''"><option value="light">Lumière Hue</option><option value="scene">Ambiance Hue</option><option value="room">Pièce Hue</option><option value="all_off">Éteindre toute la maison</option><option value="music">Spotify · Lecture / pause</option><option value="playlist">Spotify · Playlist ou album</option><option value="volume">Spotify · Volume</option></select></label>
+      <label>Type <select v-model="kind" @change="target = ''"><option value="light">Lumière Hue</option><option value="scene">Ambiance Hue</option><option value="room">Pièce Hue</option><option value="all_off">Éteindre toute la maison</option><option value="music">Spotify · Lecture / pause</option><option value="playlist">Spotify · Playlist ou album</option><option value="volume">Spotify · Volume</option><option value="shuffle">Spotify · Aléatoire</option><option value="repeat">Spotify · Répétition</option></select></label>
       <template v-if="kind === 'light'">
         <label>Lumière <select v-model="target"><option value="">Sélectionner</option><option v-for="light in lights" :key="light.id" :value="light.id">{{ light.name }}</option></select></label>
         <label>Commande <select v-model="on"><option :value="true">Allumer</option><option :value="false">Éteindre</option></select></label>
@@ -175,9 +184,15 @@ async function remove(s: Scenario) {
         <button type="button" class="secondary-button" :disabled="musicLoading || (musicQuery.trim().length > 0 && musicQuery.trim().length < 3)" @click="discoverMusic">{{ musicLoading ? 'Chargement…' : musicQuery.trim() ? 'Rechercher' : 'Mes playlists' }}</button>
         <p v-if="musicError" role="alert">{{ musicError }}</p>
         <label>Contenu <select v-model="target"><option value="">Sélectionner</option><option v-for="item in playlists" :key="item.uri" :value="item.uri">{{ item.name }}</option></select></label>
-        <small>Lecture sur l’appareil Spotify actif au moment de l’exécution.</small>
+        <small>Lecture sur l’appareil choisi ci-dessous.</small>
       </template>
+      <label v-else-if="kind==='shuffle'">Aléatoire <select v-model="shuffle"><option :value="true">Activer</option><option :value="false">Désactiver</option></select></label>
+      <label v-else-if="kind==='repeat'">Répétition <select v-model="repeat"><option value="off">Désactiver</option><option value="context">Playlist / album</option><option value="track">Titre</option></select></label>
       <label v-else>Commande <select v-model="command"><option value="play">Reprendre la lecture</option><option value="pause">Pause</option></select></label>
+      <template v-if="['music','playlist','volume','shuffle','repeat'].includes(kind)">
+        <label>Appareil Spotify <select v-model="deviceId"><option value="">Préféré, sinon actif</option><option v-for="d in spotifyDevices" :key="d.id" :value="d.id">{{ d.name }}</option></select></label>
+        <button type="button" class="secondary-button" @click="discoverDevices">Actualiser les appareils</button>
+      </template>
       <button type="button" class="secondary-button" :disabled="(['light', 'scene', 'room', 'playlist'].includes(kind) && !target) || draft.actions.length >= 30" @click="add">Ajouter l’action</button>
       <div class="scenario-row"><button type="submit" class="primary-button" :disabled="!draft.name.trim() || !draft.actions.length || !!runningScenario || !scenarioReady || scenarioSaving">{{ scenarioSaving ? 'Enregistrement…' : 'Enregistrer' }}</button><button type="button" class="secondary-button" @click="draft = null">Annuler</button></div>
     </form>
