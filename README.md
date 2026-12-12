@@ -119,3 +119,19 @@ Configurer `NETATMO_CLIENT_ID`, `NETATMO_CLIENT_SECRET` et `NETATMO_REDIRECT_URI
 - `GET /api/integrations`
 
 Le front consomme toujours des URLs relatives `/api/...`, ce qui permet d'utiliser la même origine sur la tablette et évite une configuration CORS spécifique en production.
+
+## Quality checks and backups
+
+GitHub Actions builds and checks the production Docker stack without personal credentials. To run HTTP smoke tests against a running stack (requires curl and jq):
+
+```bash
+bash scripts/smoke-test.sh
+```
+
+Back up integration credentials from the running PHP container:
+
+```bash
+bash scripts/backup-integrations.sh
+```
+
+Archives are private (mode 600) and stored outside the repository by default. They contain sensitive tokens, are not encrypted, and do not include api/.env.local, which must be backed up separately in secure storage. Do not commit or share either file. For a consistent backup, avoid configuring integrations during the operation. Restore only a trusted archive, with the application stopped and after backing up the current volume; the automated restore procedure is not yet provided.
