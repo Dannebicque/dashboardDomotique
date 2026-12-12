@@ -36,7 +36,7 @@ async function refreshDashboard() {
   })()])
 }
 let refreshTimer: number | undefined
-let hueEvents: EventSource | undefined
+let hueEvents: ReturnType<typeof realHomeApi.hueEvents> | undefined
 
 async function refreshHue() {
   try {
