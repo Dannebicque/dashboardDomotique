@@ -219,15 +219,14 @@ onBeforeUnmount(() => {
 <style scoped>
 .music-placeholder { display: grid; place-items: center; aspect-ratio: 1; background: linear-gradient(145deg, #26382c, #14221b); color: #d9efa4; }
 .spotify-device-select {
-  color-scheme: dark;
-  color: #e8eee5;
-  background-color: #26382c;
+  color: var(--text);
+  background-color: var(--panel-soft);
 }
 .spotify-device-select option {
-  color: #e8eee5;
-  background-color: #26382c;
+  color: var(--text);
+  background-color: var(--panel);
 }
 .spotify-device-select:disabled {
-  color: #b6c4b5;
+  color: var(--muted);
 }
 </style>
