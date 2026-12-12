@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import TopBar from '../components/TopBar.vue'
 import { realHomeApi, type ApiLight, type HueScene } from '../services/homeService'
-import { scenarios, saveScenarios, actionLabel, runScenario, runningScenario, scenarioFeedback, scenarioFailed, type Scenario, type ScenarioAction } from '../services/scenarios'
+import { scenarios, loadScenarios, scenarioReady, scenarioSaving, scenarioLoadError, saveScenarios, actionLabel, runScenario, runningScenario, scenarioFeedback, scenarioFailed, type Scenario, type ScenarioAction } from '../services/scenarios'
 const lights = ref<ApiLight[]>([])
 const scenes = ref<HueScene[]>([])
 const discoveryError = ref('')
@@ -21,7 +21,7 @@ async function discover() {
   if (s.status === 'fulfilled') scenes.value = s.value
   discoveryError.value = l.status === 'rejected' || s.status === 'rejected' ? 'Certains équipements Hue sont indisponibles.' : ''
 }
-onMounted(discover)
+onMounted(() => { void discover(); void loadScenarios() })
 function edit(s?: Scenario) {
   error.value = ''
   draft.value = s ? JSON.parse(JSON.stringify(s)) : { id: crypto.randomUUID?.() ?? Date.now().toString(36) + Math.random().toString(36).slice(2), name: '', pinned: true, actions: [] }
@@ -47,34 +47,36 @@ function move(index: number, offset: number) {
   const [action] = actions.splice(index, 1)
   if (action) actions.splice(index + offset, 0, action)
 }
-function save() {
+async function save() {
   const s = draft.value
   if (!s || !s.name.trim() || !s.actions.length) return
   const next = { ...s, name: s.name.trim() }
   try {
-    saveScenarios(scenarios.value.some(item => item.id === s.id) ? scenarios.value.map(item => item.id === s.id ? next : item) : [...scenarios.value, next])
+    await saveScenarios(scenarios.value.some(item => item.id === s.id) ? scenarios.value.map(item => item.id === s.id ? next : item) : [...scenarios.value, next])
     draft.value = null
-  } catch { error.value = 'Enregistrement local impossible.' }
+  } catch (e) { error.value = e instanceof Error ? e.message : 'Enregistrement impossible.' }
 }
-function remove(s: Scenario) {
+async function remove(s: Scenario) {
   if (!window.confirm('Supprimer le scénario « ' + s.name + ' » ?')) return
-  try { saveScenarios(scenarios.value.filter(item => item.id !== s.id)); if (draft.value?.id === s.id) draft.value = null }
-  catch { error.value = 'Suppression impossible.' }
+  try { await saveScenarios(scenarios.value.filter(item => item.id !== s.id)); if (draft.value?.id === s.id) draft.value = null }
+  catch (e) { error.value = e instanceof Error ? e.message : 'Suppression impossible.' }
 }
 </script>
 <template>
   <div class="page">
     <TopBar />
     <section class="panel scenario-editor">
-      <div class="panel-heading"><h2>Mes scénarios</h2><button class="primary-button" :disabled="!!runningScenario" @click="edit()">Nouveau</button></div>
+      <div class="panel-heading"><h2>Mes scénarios</h2><button class="primary-button" :disabled="!!runningScenario || !scenarioReady || scenarioSaving" @click="edit()">Nouveau</button></div>
       <p v-if="scenarioFeedback" :role="scenarioFailed ? 'alert' : 'status'">{{ scenarioFeedback }}</p>
+      <p v-if="scenarioLoadError" role="alert">{{ scenarioLoadError }}</p>
+      <button class="secondary-button" :disabled="scenarioSaving" @click="loadScenarios">Actualiser les scénarios</button>
       <p v-if="error" role="alert">{{ error }}</p>
       <p v-if="!scenarios.length">Crée un scénario à partir de tes lumières, ambiances Hue et commandes Spotify.</p>
       <div v-for="s in scenarios" :key="s.id" class="scenario-row">
         <div class="scenario-name"><strong>{{ s.name }}</strong><small>{{ s.actions.length }} action(s){{ s.pinned ? ' · Accueil' : '' }}</small></div>
-        <button class="primary-button" :disabled="!!runningScenario" @click="runScenario(s)">{{ runningScenario === s.id ? 'En cours…' : 'Lancer' }}</button>
-        <button class="secondary-button" :disabled="!!runningScenario" @click="edit(s)">Modifier</button>
-        <button class="secondary-button" :disabled="!!runningScenario" @click="remove(s)">Supprimer</button>
+        <button class="primary-button" :disabled="!!runningScenario || !scenarioReady || scenarioSaving" @click="runScenario(s)">{{ runningScenario === s.id ? 'En cours…' : 'Lancer' }}</button>
+        <button class="secondary-button" :disabled="!!runningScenario || !scenarioReady || scenarioSaving" @click="edit(s)">Modifier</button>
+        <button class="secondary-button" :disabled="!!runningScenario || !scenarioReady || scenarioSaving" @click="remove(s)">Supprimer</button>
       </div>
     </section>
     <form v-if="draft" class="panel scenario-editor" @submit.prevent="save">
@@ -100,7 +102,7 @@ function remove(s: Scenario) {
       <label v-else-if="kind === 'scene'">Ambiance <select v-model="target"><option value="">Sélectionner</option><option v-for="scene in scenes" :key="scene.id" :value="scene.id">{{ scene.name }}</option></select></label>
       <label v-else>Commande <select v-model="command"><option value="play">Reprendre la lecture</option><option value="pause">Pause</option></select></label>
       <button type="button" class="secondary-button" :disabled="(kind !== 'music' && !target) || draft.actions.length >= 30" @click="add">Ajouter l’action</button>
-      <div class="scenario-row"><button class="primary-button" :disabled="!draft.name.trim() || !draft.actions.length || !!runningScenario">Enregistrer</button><button type="button" class="secondary-button" @click="draft = null">Annuler</button></div>
+      <div class="scenario-row"><button class="primary-button" :disabled="!draft.name.trim() || !draft.actions.length || !!runningScenario || !scenarioReady || scenarioSaving">Enregistrer</button><button type="button" class="secondary-button" @click="draft = null">Annuler</button></div>
     </form>
   </div>
 </template>
