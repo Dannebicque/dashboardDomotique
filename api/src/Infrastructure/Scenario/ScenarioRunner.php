@@ -52,18 +52,23 @@ final readonly class ScenarioRunner
                             $this->groupCommand($home, false);
                             break;
                         case 'volume':
-                            $this->spotify->setVolume($action['volume']);
+                            $this->spotify->setVolume($action['volume'], $this->spotify->resolveDevice($action['deviceId']??null));
                             break;
                         case 'playlist':
-                            $device = $this->spotify->playback()['device']['id'] ?? null;
-                            if (!is_string($device) || $device === '') throw new \RuntimeException('No active Spotify device.');
+                            $device = $this->spotify->resolveDevice($action['deviceId']??null);
                             $this->spotify->playUri($action['uri'], $device);
                             break;
                         case 'scene':
                             $this->scenes->recall($action['id']);
                             break;
+                        case 'shuffle':
+                            $this->spotify->setShuffle($action['enabled'],$this->spotify->resolveDevice($action['deviceId']??null));
+                            break;
+                        case 'repeat':
+                            $this->spotify->setRepeat($action['state'],$this->spotify->resolveDevice($action['deviceId']??null));
+                            break;
                         case 'music':
-                            $this->spotify->command($action['command']);
+                            $this->spotify->command($action['command'],$this->spotify->resolveDevice($action['deviceId']??null));
                             break;
                         default:
                             throw new \InvalidArgumentException('Unsupported action.');
