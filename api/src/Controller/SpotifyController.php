@@ -36,7 +36,7 @@ final readonly class SpotifyController
             'client_id' => $this->clientId,
             'response_type' => 'code',
             'redirect_uri' => $this->redirectUri,
-            'scope' => 'user-read-playback-state user-modify-playback-state',
+            'scope' => 'user-read-playback-state user-modify-playback-state playlist-read-private playlist-read-collaborative user-library-read user-read-recently-played',
             'state' => $state,
         ]);
         return new RedirectResponse('https://accounts.spotify.com/authorize?'.$query);
@@ -57,6 +57,16 @@ final readonly class SpotifyController
     {
         $this->tokens->remove('spotify');
         return new JsonResponse(null, 204);
+    }
+
+    #[Route('/library/{kind}', requirements: ['kind' => 'playlists|favorites|recent'], methods: ['GET'])]
+    public function library(string $kind): JsonResponse
+    {
+        try {
+            return new JsonResponse($this->spotify->library($kind));
+        } catch (\RuntimeException $e) {
+            return new JsonResponse(['error' => 'Bibliothèque Spotify indisponible. Vérifiez les autorisations dans Réglages.'], 502);
+        }
     }
 
     #[Route('/search', methods: ['GET'])]
