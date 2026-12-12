@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { CloudRain, Droplets, House, Lightbulb, Wind } from 'lucide-vue-next'
 import { displayPreferences } from '../services/displayPreferences'
-import { scenarios, runningScenario, scenarioFeedback, scenarioFailed, runScenario } from '../services/scenarios'
+import { scenarios, loadScenarios, scenarioReady, scenarioLoadError, runningScenario, scenarioFeedback, scenarioFailed, runScenario } from '../services/scenarios'
 import SpotifyCard from '../components/SpotifyCard.vue'
 import TopBar from '../components/TopBar.vue'
 import { homeService, realHomeApi, type ClimateSensor, type DashboardData } from '../services/homeService'
@@ -59,11 +59,12 @@ async function refreshHue() {
 }
 
 function refreshWhenVisible() {
-  if (document.visibilityState === 'visible') void refreshDashboard()
+  if (document.visibilityState === 'visible') { void refreshDashboard(); void loadScenarios() }
 }
 
 onMounted(() => {
   void refreshDashboard()
+  void loadScenarios()
   refreshTimer = window.setInterval(() => {
     if (document.visibilityState === 'visible') void refreshDashboard()
   }, 5 * 60 * 1000)
@@ -145,9 +146,10 @@ onBeforeUnmount(() => {
 
     <section class="panel home-scenarios">
       <div class="panel-heading"><h2>Scénarios</h2><RouterLink to="/scenarios" class="secondary-button">Gérer</RouterLink></div>
-      <div v-if="scenarios.some(s => s.pinned)" class="scenario-shortcuts">
+      <div v-if="scenarioReady && scenarios.some(s => s.pinned)" class="scenario-shortcuts">
         <button v-for="s in scenarios.filter(s => s.pinned)" :key="s.id" class="secondary-button" :disabled="!!runningScenario" @click="runScenario(s)">{{ runningScenario === s.id ? 'En cours…' : s.name }}</button>
       </div>
+      <p v-if="scenarioLoadError" role="alert">{{ scenarioLoadError }}</p>
       <p v-if="scenarioFeedback" :role="scenarioFailed ? 'alert' : 'status'">{{ scenarioFeedback }}</p>
     </section>
     <section class="dashboard-grid dashboard-grid--compact">
