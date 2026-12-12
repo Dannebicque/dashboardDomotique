@@ -183,7 +183,20 @@ export interface SpotifyQueue {
   queue?: SpotifyTrackApi[]
 }
 
+export interface SpotifySearchItem {
+  uri: string
+  name: string
+  artists?: Array<{ name: string }>
+  album?: { images?: Array<{ url: string }> }
+  images?: Array<{ url: string }>
+  owner?: { display_name?: string }
+}
+export type SpotifySearchResponse = Partial<Record<'tracks' | 'artists' | 'albums' | 'playlists', { items: Array<SpotifySearchItem | null> }>>
+
 export const integrationApi = {
+  spotifySearch: (q: string, type: string) => api<SpotifySearchResponse>('/api/integrations/spotify/search?' + new URLSearchParams({ q, type })),
+  spotifyPlayUri: (uri: string, deviceId: string) => api<void>('/api/integrations/spotify/play', { method: 'PUT', body: JSON.stringify({ uri, deviceId }) }),
+  spotifyEnqueue: (uri: string, deviceId: string) => api<void>('/api/integrations/spotify/queue', { method: 'POST', body: JSON.stringify({ uri, deviceId }) }),
   weather: () => api<Record<string, unknown>>('/api/weather'),
   spotify: () => api<{ configured: boolean; playback: SpotifyPlayback | null }>('/api/integrations/spotify'),
   spotifyQueue: () => api<SpotifyQueue>('/api/integrations/spotify/queue'),
