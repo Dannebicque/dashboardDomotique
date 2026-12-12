@@ -50,6 +50,7 @@ function move(index: number, offset: number) {
 async function save() {
   const s = draft.value
   if (!s || !s.name.trim() || !s.actions.length) return
+  error.value = ''
   const next = { ...s, name: s.name.trim() }
   try {
     await saveScenarios(scenarios.value.some(item => item.id === s.id) ? scenarios.value.map(item => item.id === s.id ? next : item) : [...scenarios.value, next])
@@ -81,6 +82,8 @@ async function remove(s: Scenario) {
     </section>
     <form v-if="draft" class="panel scenario-editor" @submit.prevent="save">
       <h2>Configurer le scénario</h2>
+      <p v-if="error" role="alert">{{ error }}</p>
+      <p v-if="!draft.actions.length">Ajoute au moins une action avant d’enregistrer.</p>
       <label>Nom <input v-model="draft.name" maxlength="60" required></label>
       <label class="inline"><input v-model="draft.pinned" type="checkbox"> Afficher sur l'accueil</label>
       <ol>
@@ -102,7 +105,7 @@ async function remove(s: Scenario) {
       <label v-else-if="kind === 'scene'">Ambiance <select v-model="target"><option value="">Sélectionner</option><option v-for="scene in scenes" :key="scene.id" :value="scene.id">{{ scene.name }}</option></select></label>
       <label v-else>Commande <select v-model="command"><option value="play">Reprendre la lecture</option><option value="pause">Pause</option></select></label>
       <button type="button" class="secondary-button" :disabled="(kind !== 'music' && !target) || draft.actions.length >= 30" @click="add">Ajouter l’action</button>
-      <div class="scenario-row"><button class="primary-button" :disabled="!draft.name.trim() || !draft.actions.length || !!runningScenario || !scenarioReady || scenarioSaving">Enregistrer</button><button type="button" class="secondary-button" @click="draft = null">Annuler</button></div>
+      <div class="scenario-row"><button type="submit" class="primary-button" :disabled="!draft.name.trim() || !draft.actions.length || !!runningScenario || !scenarioReady || scenarioSaving">{{ scenarioSaving ? 'Enregistrement…' : 'Enregistrer' }}</button><button type="button" class="secondary-button" @click="draft = null">Annuler</button></div>
     </form>
   </div>
 </template>
