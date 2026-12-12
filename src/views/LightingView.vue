@@ -22,7 +22,7 @@ const roomScenes = computed(() => {
 })
 const activeRoomScene = computed(() => roomScenes.value.find((scene) => scene.status !== 'inactive') ?? roomScenes.value.find((scene) => scene.id === lastRecalledSceneId.value) ?? null)
 
-let hueEvents: EventSource | undefined
+let hueEvents: ReturnType<typeof realHomeApi.hueEvents> | undefined
 
 async function refreshHueState() {
   const selectedZone = selectedRoomId.value
