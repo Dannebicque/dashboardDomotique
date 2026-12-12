@@ -2,13 +2,13 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { CloudSun, HousePlug, Music2, Radio, Router, Thermometer, Waves } from 'lucide-vue-next'
 import { toRefs } from 'vue'
-import { displayPreferences, wakeStatus } from '../services/displayPreferences'
+import { displayPreferences, wakeStatus, kioskSchedule } from '../services/displayPreferences'
 import TopBar from '../components/TopBar.vue'
 import { settingsApi, type IntegrationStatus } from '../services/homeService'
 
 type IntegrationKey = 'hue' | 'tahoma' | 'netatmo' | 'spotify' | 'weather'
 
-const { darkMode, keepAwake, showWeather, compactHome } = toRefs(displayPreferences)
+const { darkMode, keepAwake, showWeather, compactHome, kioskMode, autoHome, nightMode } = toRefs(displayPreferences)
 const loading = ref(true)
 const refreshing = ref(false)
 const apiAvailable = ref(false)
@@ -173,6 +173,20 @@ onUnmounted(() => {
           <label class="setting-row"><span><strong>Afficher la météo</strong><small>Sur l'écran d'accueil</small></span><input v-model="showWeather" type="checkbox" role="switch"></label>
           <label class="setting-row"><span><strong>Vue compacte</strong><small>Réduit la taille des cartes</small></span><input v-model="compactHome" type="checkbox" role="switch"></label>
         </article>
+        <article class="panel">
+          <div class="panel-heading"><div><div class="card-eyebrow">Tablette murale</div><h2>Mode kiosque</h2></div><Radio :size="23" /></div>
+          <label class="setting-row"><span><strong>Mode kiosque</strong><small>Préférences propres à cet écran</small></span><input v-model="kioskMode" type="checkbox" role="switch"></label>
+          <template v-if="kioskMode">
+            <label class="setting-row"><span><strong>Retour automatique à l'accueil</strong><small>Hors réglages et éditeurs</small></span><input v-model="autoHome" type="checkbox" role="switch"></label>
+            <label class="setting-row"><span>Délai d'inactivité</span><select v-model.number="kioskSchedule.idleMinutes"><option v-for="m in [1,2,5,10,15,30]" :key="m" :value="m">{{ m }} min</option></select></label>
+            <label class="setting-row"><span><strong>Horloge nocturne</strong><small>Fond sombre après inactivité</small></span><input v-model="nightMode" type="checkbox" role="switch"></label>
+            <template v-if="nightMode">
+              <label class="setting-row">Début <input v-model="kioskSchedule.start" type="time" required></label>
+              <label class="setting-row">Fin <input v-model="kioskSchedule.end" type="time" required></label>
+            </template>
+            <small>La veille physique et le démarrage automatique se configurent dans Android ou Fully Kiosk Browser.</small>
+          </template>
+        </article>
         <article class="panel network-card">
           <div class="card-eyebrow">Système</div><h2>Dashboard local</h2>
           <p>API locale · intégrations persistantes</p>
@@ -182,3 +196,7 @@ onUnmounted(() => {
     </section>
   </div>
 </template>
+
+<style scoped>
+.setting-row select,.setting-row input[type=time]{background:var(--panel-soft);color:var(--text);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:8px}
+</style>
