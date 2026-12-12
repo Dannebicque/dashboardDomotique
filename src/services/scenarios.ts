@@ -1,6 +1,6 @@
 import { ref } from 'vue'
 import { Zap, Moon, Sunrise, Clapperboard, DoorOpen, Music, Lightbulb, House } from 'lucide-vue-next'
-import { realHomeApi, integrationApi, scenarioApi } from './homeService'
+import { scenarioApi } from './homeService'
 
 export type ScenarioAction =
   | { kind: 'light'; id: string; label: string; on: boolean; brightness?: number }
@@ -61,18 +61,12 @@ export async function runScenario(scenario: Scenario) {
   runningScenario.value = scenario.id
   scenarioFeedback.value = ''
   scenarioFailed.value = false
-  let completed = 0
   try {
-    for (const action of scenario.actions) {
-      if (action.kind === 'light') await realHomeApi.updateLight(action.id, { on: action.on, ...(action.on && action.brightness !== undefined ? { brightness: action.brightness } : {}) })
-      else if (action.kind === 'scene') await realHomeApi.recallScene(action.id)
-      else if (action.kind === 'music') await integrationApi.spotifyCommand(action.command)
-      else throw new Error('Action non prise en charge')
-      completed++
-    }
-    scenarioFeedback.value = scenario.name + ' : ' + completed + ' action(s) exécutée(s).'
+    const result = await scenarioApi.run(scenario.id)
+    scenarioFailed.value = result.status !== 'ok'
+    scenarioFeedback.value = scenario.name + ' : ' + result.completed + '/' + result.total + ' action(s) exécutée(s).' + (result.error ? ' ' + result.error : '')
   } catch (e) {
     scenarioFailed.value = true
-    scenarioFeedback.value = scenario.name + ' : arrêt après ' + completed + '/' + scenario.actions.length + ' actions. ' + (e instanceof Error ? e.message : 'Erreur inconnue')
+    scenarioFeedback.value = scenario.name + ' : résultat non confirmé. ' + (e instanceof Error ? e.message : 'Erreur inconnue')
   } finally { runningScenario.value = null }
 }
