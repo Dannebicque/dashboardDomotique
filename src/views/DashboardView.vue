@@ -22,8 +22,12 @@ const temperatures = computed(() => [
 const rain = computed(() => climate.value.find(sensor => sensor.kind === 'rain'))
 const wind = computed(() => climate.value.find((sensor) => sensor.kind === 'wind'))
 
+let dashboardRefreshing = false
+let hueRefreshing = false
 async function refreshDashboard() {
-  await Promise.all([refreshHue(), (async () => {
+  if (dashboardRefreshing) return
+  dashboardRefreshing = true
+  try { await Promise.all([refreshHue(), (async () => {
     try {
       const data = await homeService.getOverview()
       dashboard.value = data.dashboard
@@ -34,18 +38,20 @@ async function refreshDashboard() {
       climate.value = []
       error.value = 'Données du serveur indisponibles.'
     }
-  })()])
+  })()]) } finally { dashboardRefreshing = false }
 }
 let refreshTimer: number | undefined
 let hueEvents: ReturnType<typeof realHomeApi.hueEvents> | undefined
 
 async function refreshHue() {
+  if (hueRefreshing) return
+  hueRefreshing = true
   try {
     hueRooms.value = await homeService.getRooms()
     hueAvailable.value = true
   } catch {
     hueAvailable.value = false
-  }
+  } finally { hueRefreshing = false }
 }
 
 function refreshWhenVisible() {
