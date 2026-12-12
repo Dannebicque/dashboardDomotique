@@ -11,6 +11,8 @@ final readonly class SpotifyClient
     public function __construct(
         private HttpClientInterface $httpClient,
         private RefreshTokenStore $tokens,
+        private \App\Infrastructure\Integration\CredentialStore $credentials,
+        #[Autowire('%kernel.project_dir%')] private string $projectDir,
         #[Autowire('%env(string:SPOTIFY_CLIENT_ID)%')] private string $clientId,
         #[Autowire('%env(string:SPOTIFY_CLIENT_SECRET)%')] private string $clientSecret,
     ) {}
@@ -37,7 +39,7 @@ final readonly class SpotifyClient
         return [] === $response ? null : $response;
     }
 
-    public function command(string $command): void
+    public function command(string $command, ?string $deviceId = null): void
     {
         $method = in_array($command, ['play', 'pause'], true) ? 'PUT' : 'POST';
         $path = match ($command) {
@@ -48,7 +50,7 @@ final readonly class SpotifyClient
             default => throw new \InvalidArgumentException('Unsupported Spotify command.'),
         };
 
-        $deviceId = $this->playback()['device']['id'] ?? null;
+        $deviceId ??= $command === 'play' ? $this->resolveDevice() : ($this->playback()['device']['id'] ?? null);
         $query = is_string($deviceId) && '' !== $deviceId ? '?device_id='.rawurlencode($deviceId) : '';
         $this->request($method, $path.$query);
     }
@@ -63,22 +65,22 @@ final readonly class SpotifyClient
         return $this->request('GET', '/v1/me/player/devices');
     }
 
-    public function setVolume(int $volume): void
+    public function setVolume(int $volume, ?string $deviceId = null): void
     {
-        $this->request('PUT', '/v1/me/player/volume?volume_percent='.max(0, min(100, $volume)));
+        $this->request('PUT', '/v1/me/player/volume?volume_percent='.max(0, min(100, $volume)).($deviceId ? '&device_id='.rawurlencode($deviceId) : ''));
     }
 
-    public function setShuffle(bool $enabled): void
+    public function setShuffle(bool $enabled, ?string $deviceId = null): void
     {
-        $this->request('PUT', '/v1/me/player/shuffle?state='.($enabled ? 'true' : 'false'));
+        $this->request('PUT', '/v1/me/player/shuffle?state='.($enabled ? 'true' : 'false').($deviceId ? '&device_id='.rawurlencode($deviceId) : ''));
     }
 
-    public function setRepeat(string $state): void
+    public function setRepeat(string $state, ?string $deviceId = null): void
     {
         if (!in_array($state, ['off', 'context', 'track'], true)) {
             throw new \InvalidArgumentException('Unsupported repeat state.');
         }
-        $this->request('PUT', '/v1/me/player/repeat?state='.$state);
+        $this->request('PUT', '/v1/me/player/repeat?state='.$state.($deviceId ? '&device_id='.rawurlencode($deviceId) : ''));
     }
 
     public function transfer(string $deviceId): void
@@ -113,20 +115,53 @@ final readonly class SpotifyClient
         return $this->request('GET', $path);
     }
 
+    public function preferredDevice(): ?string
+    {
+        return $this->credentials->get('spotify','preferred_device');
+    }
+
+    public function savePreferredDevice(string $id): void
+    {
+        if ($id !== '') $this->resolveDevice($id);
+        $this->credentials->put('spotify','preferred_device',$id);
+    }
+
+    public function resolveDevice(?string $explicit = null): string
+    {
+        $devices=$this->devices()['devices']??[];
+        $wanted=$explicit ?: $this->preferredDevice();
+        foreach ($devices as $d) {
+            if (empty($d['id']) || !empty($d['is_restricted'])) continue;
+            if ($wanted ? $d['id']===$wanted : !empty($d['is_active'])) return $d['id'];
+        }
+        throw new \RuntimeException('Appareil Spotify indisponible.');
+    }
+
+    private function accessToken(): string
+    {
+        $dir=$this->projectDir.'/var/integrations';
+        $lock=fopen($dir.'/spotify-token.lock','c');
+        if (!$lock) throw new \RuntimeException('Spotify lock unavailable.');
+        try {
+            if (!flock($lock,LOCK_EX)) throw new \RuntimeException('Spotify lock failed.');
+            $refresh=$this->tokens->get('spotify');
+            if (!$refresh) throw new \RuntimeException('Spotify is not connected.');
+            $cached=json_decode($this->credentials->get('spotify','access_cache')??'null',true);
+            if (is_array($cached) && ($cached['fingerprint']??'')===hash('sha256',$refresh) && ($cached['expires']??0)>time()+60 && !empty($cached['token'])) return $cached['token'];
+            $data=$this->httpClient->request('POST','https://accounts.spotify.com/api/token',[
+                'auth_basic'=>[$this->clientId,$this->clientSecret],'timeout'=>5,'max_duration'=>8,
+                'body'=>['grant_type'=>'refresh_token','refresh_token'=>$refresh],
+            ])->toArray();
+            if (empty($data['access_token'])) throw new \RuntimeException('Spotify access token unavailable.');
+            if (!empty($data['refresh_token'])) { $refresh=$data['refresh_token']; $this->tokens->put('spotify',$refresh); }
+            $this->credentials->put('spotify','access_cache',json_encode(['fingerprint'=>hash('sha256',$refresh),'expires'=>time()+(int)($data['expires_in']??3600),'token'=>$data['access_token']],JSON_THROW_ON_ERROR));
+            return $data['access_token'];
+        } finally { fclose($lock); }
+    }
+
     private function request(string $method, string $path, ?array $json = null): array
     {
-        $refreshToken = $this->tokens->get('spotify');
-        if (null === $refreshToken) throw new \RuntimeException('Spotify is not connected.');
-
-        $data = $this->httpClient->request('POST', 'https://accounts.spotify.com/api/token', [
-            'auth_basic' => [$this->clientId, $this->clientSecret],
-            'timeout' => 5, 'max_duration' => 8,
-            'body' => ['grant_type' => 'refresh_token', 'refresh_token' => $refreshToken],
-        ])->toArray();
-
-        if (isset($data['refresh_token'])) $this->tokens->put('spotify', (string) $data['refresh_token']);
-
-        $options = ['auth_bearer' => (string) $data['access_token'], 'timeout' => 5, 'max_duration' => 8];
+        $options = ['auth_bearer' => $this->accessToken(), 'timeout' => 5, 'max_duration' => 8];
         if (null !== $json) $options['json'] = $json;
         $response = $this->httpClient->request($method, 'https://api.spotify.com'.$path, $options);
         $status = $response->getStatusCode();
