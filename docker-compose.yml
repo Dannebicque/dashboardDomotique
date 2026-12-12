@@ -22,7 +22,7 @@ services:
       - integrations:/var/www/api/var/integrations
     networks:
       - dashboard
-    command: ["sh", "-c", "while true; do php bin/console app:automation:tick; sleep 10; done"]
+    command: ["sh", "-c", "while true; do php bin/console app:automation:tick; result=$?; printf '%s %s\\n' \"$(date +%s)\" \"$result\" > var/integrations/.scheduler-health.tmp && mv var/integrations/.scheduler-health.tmp var/integrations/scheduler-health; sleep 10; done"]
 
   climate:
     build:
@@ -35,7 +35,7 @@ services:
       - integrations:/var/www/api/var/integrations
     networks:
       - dashboard
-    command: ["sh", "-c", "while true; do php bin/console app:climate:collect; sleep 300; done"]
+    command: ["sh", "-c", "while true; do php bin/console app:climate:collect; result=$?; printf '%s %s\\n' \"$(date +%s)\" \"$result\" > var/integrations/.climate-health.tmp && mv var/integrations/.climate-health.tmp var/integrations/climate-health; sleep 300; done"]
 
   hue-events:
     image: node:22-alpine
