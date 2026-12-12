@@ -59,6 +59,41 @@ final readonly class SpotifyController
         return new JsonResponse(null, 204);
     }
 
+    #[Route('/search', methods: ['GET'])]
+    public function search(Request $request): JsonResponse
+    {
+        $query = trim($request->query->getString('q'));
+        $type = $request->query->getString('type', 'track,artist,album,playlist');
+        if (strlen($query) < 3 || strlen($query) > 200 || !in_array($type, ['track,artist,album,playlist', 'track', 'artist', 'album', 'playlist'], true)) {
+            return new JsonResponse(['error' => 'Recherche invalide.'], 400);
+        }
+        try {
+            return new JsonResponse($this->spotify->search($query, $type));
+        } catch (\\RuntimeException $e) {
+            return new JsonResponse(['error' => 'Recherche Spotify indisponible.'], 502);
+        }
+    }
+
+    #[Route('/play', methods: ['PUT'])]
+    #[Route('/queue', methods: ['POST'])]
+    public function playUri(Request $request): JsonResponse
+    {
+        $data = $request->toArray();
+        $uri = $data['uri'] ?? '';
+        $device = $data['deviceId'] ?? '';
+        $queue = $request->isMethod('POST');
+        if (!is_string($uri) || !preg_match('/^spotify:(track|album|artist|playlist):[a-zA-Z0-9]+$/D', $uri) || !is_string($device) || $device === '' || ($queue && !str_starts_with($uri, 'spotify:track:'))) {
+            return new JsonResponse(['error' => 'Contenu ou appareil invalide.'], 400);
+        }
+        try {
+            if ($queue) $this->spotify->enqueue($uri, $device);
+            else $this->spotify->playUri($uri, $device);
+            return new JsonResponse(null, 204);
+        } catch (\\RuntimeException $e) {
+            return new JsonResponse(['error' => 'Commande Spotify refusée ou appareil indisponible.'], 502);
+        }
+    }
+
     #[Route('/player', methods: ['GET'])]
     public function player(): JsonResponse
     {
