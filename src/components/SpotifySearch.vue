@@ -1,11 +1,28 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { Search, X, Music2, Play, ListPlus } from 'lucide-vue-next'
+import SpotifyLibrary from './SpotifyLibrary.vue'
 import { integrationApi, type SpotifySearchResponse } from '../services/homeService'
 
 const props = defineProps<{ configured: boolean; deviceId: string; busy: boolean }>()
 const emit = defineEmits<{ command: [uri: string, queue: boolean] }>()
 const query = ref('')
+const historyKey = 'dashboard-spotify-search-history-v1'
+function readHistory(): string[] {
+  try {
+    const data = JSON.parse(localStorage.getItem(historyKey) ?? '[]')
+    return Array.isArray(data) ? data.filter(item => typeof item === 'string').slice(0, 8) : []
+  } catch { return [] }
+}
+const history = ref(readHistory())
+function saveHistory(q: string) {
+  history.value = [q, ...history.value.filter(item => item.toLowerCase() !== q.toLowerCase())].slice(0, 8)
+  try { localStorage.setItem(historyKey, JSON.stringify(history.value)) } catch { /* local storage unavailable */ }
+}
+function clearHistory() {
+  history.value = []
+  try { localStorage.removeItem(historyKey) } catch { /* local storage unavailable */ }
+}
 const type = ref('track,artist,album,playlist')
 const results = ref<SpotifySearchResponse>({})
 const loading = ref(false)
@@ -30,7 +47,7 @@ watch([query, type, () => props.configured], () => {
   timer = window.setTimeout(async () => {
     try {
       const data = await integrationApi.spotifySearch(q, type.value)
-      if (current === generation) results.value = data
+      if (current === generation) { results.value = data; saveHistory(q) }
     } catch (e) {
       if (current === generation) error.value = e instanceof Error ? e.message : 'Recherche indisponible'
     } finally {
@@ -48,7 +65,15 @@ onBeforeUnmount(() => { generation++; window.clearTimeout(timer) })
       <input v-model="query" type="search" maxlength="200" placeholder="Titre, artiste, album, playlist…" aria-label="Rechercher sur Spotify" :disabled="!configured">
       <button v-if="query" class="secondary-button" aria-label="Effacer la recherche" @click="query = ''"><X :size="20" /></button>
     </div>
-    <template v-if="query.trim()">
+    <template v-if="!query.trim()">
+      <div v-if="history.length" class="search-filters">
+        <span>Recherches récentes</span>
+        <button v-for="term in history" :key="term" class="secondary-button" :disabled="!configured" @click="query = term">{{ term }}</button>
+        <button class="secondary-button" @click="clearHistory">Effacer</button>
+      </div>
+      <SpotifyLibrary :configured="configured" :device-id="deviceId" :busy="busy" @command="(uri, queue) => emit('command', uri, queue)" />
+    </template>
+    <template v-else>
       <div class="search-filters">
         <button v-for="filter in filters" :key="filter.value" class="secondary-button" :aria-pressed="type === filter.value" @click="type = filter.value">{{ filter.label }}</button>
       </div>
