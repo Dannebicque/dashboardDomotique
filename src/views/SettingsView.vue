@@ -1,15 +1,14 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { CloudSun, HousePlug, Music2, Radio, Router, Thermometer, Waves } from 'lucide-vue-next'
+import { toRefs } from 'vue'
+import { displayPreferences, wakeStatus } from '../services/displayPreferences'
 import TopBar from '../components/TopBar.vue'
 import { settingsApi, type IntegrationStatus } from '../services/homeService'
 
 type IntegrationKey = 'hue' | 'tahoma' | 'netatmo' | 'spotify' | 'weather'
 
-const darkMode = ref(true)
-const keepAwake = ref(true)
-const showWeather = ref(true)
-const compactHome = ref(false)
+const { darkMode, keepAwake, showWeather, compactHome } = toRefs(displayPreferences)
 const loading = ref(true)
 const refreshing = ref(false)
 const apiAvailable = ref(false)
@@ -170,7 +169,7 @@ onUnmounted(() => {
         <article class="panel">
           <div class="panel-heading"><div><div class="card-eyebrow">Tablette</div><h2>Affichage</h2></div><Radio :size="23" /></div>
           <label class="setting-row"><span><strong>Mode sombre</strong><small>Thème optimisé pour la tablette</small></span><input v-model="darkMode" type="checkbox" role="switch"></label>
-          <label class="setting-row"><span><strong>Écran toujours actif</strong><small>Pour un usage en mode kiosque</small></span><input v-model="keepAwake" type="checkbox" role="switch"></label>
+          <label class="setting-row"><span><strong>Écran toujours actif</strong><small>{{ wakeStatus }}</small></span><input v-model="keepAwake" type="checkbox" role="switch"></label>
           <label class="setting-row"><span><strong>Afficher la météo</strong><small>Sur l'écran d'accueil</small></span><input v-model="showWeather" type="checkbox" role="switch"></label>
           <label class="setting-row"><span><strong>Vue compacte</strong><small>Réduit la taille des cartes</small></span><input v-model="compactHome" type="checkbox" role="switch"></label>
         </article>
