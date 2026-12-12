@@ -230,6 +230,7 @@ export const settingsApi = {
 }
 
 export const scenarioApi = {
+  run: (id: string) => api<{ status: string; completed: number; total: number; error?: string }>('/api/scenarios/' + encodeURIComponent(id) + '/run', { method: 'POST' }),
   list: () => api<{ revision: number; scenarios: import('./scenarios').Scenario[] }>('/api/scenarios'),
   save: (revision: number, scenarios: import('./scenarios').Scenario[]) => api<{ revision: number; scenarios: import('./scenarios').Scenario[] }>('/api/scenarios', { method: 'PUT', body: JSON.stringify({ revision, scenarios }) }),
 }
