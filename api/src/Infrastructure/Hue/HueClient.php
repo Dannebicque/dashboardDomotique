@@ -109,11 +109,15 @@ final readonly class HueClient
             $options['extra']['curl'][CURLOPT_IPRESOLVE] = CURL_IPRESOLVE_V4;
         }
 
-        $response = $this->httpClient->request(
+        $httpResponse = $this->httpClient->request(
             $method,
             rtrim($this->bridgeUrl, '/').'/clip/v2/resource/'.ltrim($path, '/'),
             $options,
-        )->toArray(false);
+        );
+        if ($httpResponse->getStatusCode() >= 400) {
+            throw new \RuntimeException('Philips Hue HTTP '.$httpResponse->getStatusCode());
+        }
+        $response = $httpResponse->toArray(false);
 
         if ([] !== ($response['errors'] ?? [])) {
             throw new \RuntimeException((string) ($response['errors'][0]['description'] ?? 'Philips Hue API error.'));
