@@ -118,12 +118,11 @@ export const realHomeApi = {
   lights: () => api<ApiLight[]>('/api/lights'),
   rooms: () => api<Room[]>('/api/rooms'),
   hueEvents: (onChange: () => void) => {
-    const source = new EventSource('/api/integrations/hue/events')
-    source.onmessage = () => onChange()
-    source.onerror = () => {
-      console.warn('[Hue] Event stream disconnected; EventSource will retry automatically.')
-    }
-    return source
+    // Poll until the Hue event stream is isolated from the PHP-FPM pool.
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') onChange()
+    }, 5000)
+    return { close: () => window.clearInterval(timer) }
   },
   scenes: () => api<HueScene[]>('/api/integrations/hue/scenes'),
   recallScene: (id: string) => api<void>(`/api/integrations/hue/scenes/${id}/recall`, { method: 'POST' }),
