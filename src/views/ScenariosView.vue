@@ -116,7 +116,7 @@ async function remove(s: Scenario) {
   <div class="page">
     <TopBar />
     <section class="panel scenario-editor">
-      <div class="panel-heading"><h2>Mes scénarios</h2><button class="primary-button" :disabled="!!runningScenario || !scenarioReady || scenarioSaving" @click="edit()">Nouveau</button></div>
+      <div class="panel-heading"><h2>Mes scénarios</h2><RouterLink to="/automatismes" class="secondary-button">Automatismes</RouterLink><button class="primary-button" :disabled="!!runningScenario || !scenarioReady || scenarioSaving" @click="edit()">Nouveau</button></div>
       <p v-if="scenarioFeedback" :role="scenarioFailed ? 'alert' : 'status'">{{ scenarioFeedback }}</p>
       <p v-if="scenarioLoadError" role="alert">{{ scenarioLoadError }}</p>
       <button class="secondary-button" :disabled="scenarioSaving" @click="loadScenarios">Actualiser les scénarios</button>
