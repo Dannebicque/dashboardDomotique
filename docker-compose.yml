@@ -24,6 +24,19 @@ services:
       - dashboard
     command: ["sh", "-c", "while true; do php bin/console app:automation:tick; sleep 10; done"]
 
+  climate:
+    build:
+      context: .
+      target: api
+    restart: unless-stopped
+    env_file:
+      - api/.env.local
+    volumes:
+      - integrations:/var/www/api/var/integrations
+    networks:
+      - dashboard
+    command: ["sh", "-c", "while true; do php bin/console app:climate:collect; sleep 300; done"]
+
   web:
     build:
       context: .
