@@ -52,7 +52,7 @@ async function remove(r: AutomationRule) {
       <div class="automation-row"><button class="primary-button" :disabled="busy || !ready || !scenarios.length" @click="edit()">Nouveau</button><button class="secondary-button" :disabled="busy" @click="load">Actualiser</button></div>
       <p v-if="!rules.length">Aucun automatisme configuré.</p>
       <div v-for="r in rules" :key="r.id" class="automation-row">
-        <div class="automation-name"><strong>{{ name(r.scenarioId) }} · {{ r.time }}</strong><small>{{ r.days.map(d=>days[d-1]).join(' · ') }} · {{ r.enabled ? 'Actif' : 'Inactif' }}</small></div>
+        <div class="automation-name"><strong>{{ name(r.scenarioId) }} · {{ !r.trigger || r.trigger === 'time' ? r.time : (r.trigger === 'sunrise' ? 'Lever du soleil' : 'Coucher du soleil') + ' (' + (r.offset ?? 0) + ' min)' }}</strong><small>{{ r.days.map(d=>days[d-1]).join(' · ') }} · {{ r.enabled ? 'Actif' : 'Inactif' }}</small></div>
         <button class="secondary-button" :disabled="busy || !ready" @click="persist(rules.map(item=>item.id===r.id?{...item,enabled:!item.enabled}:item))">{{ r.enabled ? 'Désactiver' : 'Activer' }}</button>
         <button class="secondary-button" :disabled="busy || !ready" @click="edit(r)">Modifier</button>
         <button class="secondary-button" :disabled="busy || !ready" @click="remove(r)">Supprimer</button>
@@ -61,7 +61,9 @@ async function remove(r: AutomationRule) {
     <form v-if="draft" class="panel automation-panel" @submit.prevent="save">
       <h2>Programmer un scénario</h2>
       <label>Scénario <select v-model="draft.scenarioId" required><option v-for="s in scenarios" :key="s.id" :value="s.id">{{ s.name }}</option></select></label>
-      <label>Heure <input v-model="draft.time" type="time" required></label>
+      <label>Déclencheur <select v-model="draft.trigger"><option :value="undefined">Heure fixe</option><option value="time">Heure fixe (explicite)</option><option value="sunrise">Lever du soleil</option><option value="sunset">Coucher du soleil</option></select></label>
+      <label v-if="!draft.trigger || draft.trigger === 'time'">Heure <input v-model="draft.time" type="time" required></label>
+      <label v-else>Décalage (minutes, négatif avant) <input :value="draft.offset ?? 0" type="number" min="-120" max="120" @input="draft.offset = Number(($event.target as HTMLInputElement).value)"></label>
       <fieldset><legend>Jours</legend><div class="automation-row"><label v-for="(day,i) in days" :key="day"><input v-model="draft.days" type="checkbox" :value="i+1"> {{ day }}</label></div></fieldset>
       <label><input v-model="draft.enabled" type="checkbox"> Activer la programmation</label>
       <div class="automation-row"><button class="primary-button" type="submit" :disabled="busy || !ready || !draft.days.length || !draft.scenarioId">Enregistrer</button><button class="secondary-button" type="button" @click="draft=null">Annuler</button></div>
