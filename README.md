@@ -135,3 +135,18 @@ bash scripts/backup-integrations.sh
 ```
 
 Archives are private (mode 600) and stored outside the repository by default. They contain sensitive tokens, are not encrypted, and do not include api/.env.local, which must be backed up separately in secure storage. Do not commit or share either file. For a consistent backup, avoid configuring integrations during the operation. Restore only a trusted archive, with the application stopped and after backing up the current volume; the automated restore procedure is not yet provided.
+
+
+## Tablette murale Android
+
+- Installer Fully Kiosk Browser depuis une source officielle.
+- Configurer l'URL de démarrage avec l'adresse LAN stable du serveur, par exemple `http://192.168.1.50:8080/` (adresse illustrative).
+- Configurer une réservation DHCP sur le routeur, et vérifier l'accès depuis la tablette.
+- Activer le plein écran, le démarrage au boot et le maintien de l'écran selon les autorisations Android disponibles.
+- Dans Réglages du dashboard, activer le mode kiosque, le retour accueil et éventuellement l'horloge nocturne.
+- Le Wake Lock web nécessite un contexte sécurisé; en HTTP LAN, utiliser les réglages natifs de Fully.
+- L'horloge nocturne ne coupe pas le rétroéclairage LCD. Pour éteindre physiquement l'écran, utiliser les horaires de veille de Fully si disponibles sur l'appareil et la licence.
+- Configurer la reprise après erreur de chargement dans Fully, si disponible. Le moniteur Vue ne peut pas récupérer une page qui n'a jamais chargé.
+- Garder l'administration distante désactivée si inutile. Ne pas exposer le dashboard sur Internet.
+- Vérifier les réglages de protection de batterie disponibles sur la tablette avant un branchement permanent.
+- Tester le redémarrage de la tablette, la coupure Wi-Fi, le redémarrage du serveur et le retour de veille.
