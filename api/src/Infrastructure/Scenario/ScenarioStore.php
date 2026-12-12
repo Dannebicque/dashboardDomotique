@@ -24,7 +24,10 @@ final readonly class ScenarioStore
     public function replace(int $revision, array $scenarios): ?array
     {
         $path = $this->path();
-        $lock = fopen($path.'.lock', 'c');
+        $dir = dirname($path);
+        if (!is_dir($dir) && !@mkdir($dir, 0700, true) && !is_dir($dir)) throw new \RuntimeException('Scenario directory unavailable.');
+        if (!is_writable($dir)) throw new \RuntimeException('Scenario directory not writable.');
+        $lock = @fopen($path.'.lock', 'c');
         if (!$lock) throw new \RuntimeException('Cannot open scenario lock.');
         try {
             if (!flock($lock, LOCK_EX)) throw new \RuntimeException('Cannot lock scenarios.');
