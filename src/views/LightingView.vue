@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { Lightbulb } from 'lucide-vue-next'
 import TopBar from '../components/TopBar.vue'
-import { homeService, realHomeApi } from '../services/homeService'
+import { realHomeApi } from '../services/homeService'
 import type { HueScene } from '../services/homeService'
 import type { Light, Room } from '../types/home'
 
@@ -84,7 +84,9 @@ async function updateLight(light: Light, payload: LightUpdate) {
 
 async function turnAllLightsOff() {
   const active = rooms.value.flatMap((item) => item.lights).filter((light) => light.on && light.status !== 'offline' && light.status !== 'updating')
-  await Promise.all(active.map((light) => updateLight(light, { on: false })))
+  for (let index = 0; index < active.length; index += 2) {
+    await Promise.all(active.slice(index, index + 2).map(light => updateLight(light, { on: false })))
+  }
 }
 
 function toggleLight(light: Light) {
