@@ -48,6 +48,7 @@ async function connect() {
   req.on('close',()=>{if(g===generation){status(false);reconnect()}})
 }
 http.createServer((req,res)=>{
+  if(req.method==='GET' && req.url==='/health'){res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify({connected,clients:clients.size,uptime:Math.floor(process.uptime())}));return}
   if(req.method!=='GET'||req.url!=='/events'){res.writeHead(404).end();return}
   if(clients.size>=32){res.writeHead(503).end();return}
   res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache, no-store','X-Accel-Buffering':'no'})
