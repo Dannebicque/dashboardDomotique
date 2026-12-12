@@ -35,6 +35,7 @@ final readonly class AutomationStore
         $ids=[];
         foreach ($rules as $r) {
             if (!is_array($r) || !is_string($r['id']??null) || !preg_match('/^[a-zA-Z0-9-]{1,80}$/D',$r['id']) || isset($ids[$r['id']]) || !is_string($r['scenarioId']??null) || !preg_match('/^[a-zA-Z0-9-]{1,80}$/D',$r['scenarioId']) || !is_bool($r['enabled']??null) || !is_string($r['time']??null) || !preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/D',$r['time']) || !is_array($r['days']??null) || !array_is_list($r['days']) || !$r['days'] || count($r['days'])>7) return false;
+            if (!in_array($r['trigger'] ?? 'time', ['time','sunrise','sunset'], true) || (isset($r['offset']) && (!is_int($r['offset']) || abs($r['offset'])>120))) return false;
             foreach ($r['days'] as $day) if (!is_int($day) || $day<1 || $day>7) return false;
             $ids[$r['id']]=true;
         }
