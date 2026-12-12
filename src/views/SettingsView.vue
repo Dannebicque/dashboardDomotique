@@ -190,6 +190,7 @@ onUnmounted(() => {
         <article class="panel network-card">
           <div class="card-eyebrow">Système</div><h2>Dashboard local</h2>
           <p>API locale · intégrations persistantes</p>
+          <RouterLink to="/systeme" class="secondary-button">Diagnostic système</RouterLink>
           <div class="network-state"><span></span> {{ loading ? 'Vérification…' : apiAvailable ? 'API accessible' : 'API inaccessible' }}</div>
         </article>
       </aside>
