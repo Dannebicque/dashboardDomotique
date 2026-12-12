@@ -41,9 +41,23 @@ interface DashboardApiResponse {
 }
 
 async function api<T>(path: string, options?: RequestInit): Promise<T> {
-  const response = await fetch(path, { ...options, headers: { 'Content-Type': 'application/json', ...options?.headers } })
-  if (!response.ok) throw new Error(`API ${response.status}: ${await response.text()}`)
+  const response = await fetch(path, { cache: 'no-store', ...options, headers: { 'Content-Type': 'application/json', ...options?.headers } })
+  if (!response.ok) {
+    const body = await response.text()
+    let detail = ''
+    if ((response.headers.get('content-type') ?? '').includes('json')) {
+      try {
+        const data = JSON.parse(body)
+        const message = data.detail ?? data.message ?? data.error
+        if (typeof message === 'string') detail = message.slice(0, 250)
+      } catch { /* use status only */ }
+    }
+    throw new Error(`API ${response.status} (${path})${detail ? ': ' + detail : ''}`)
+  }
   if (response.status === 204) return undefined as T
+  if (!(response.headers.get('content-type') ?? '').includes('json')) {
+    throw new Error(`Réponse API inattendue (${path})`)
+  }
   return response.json() as Promise<T>
 }
 
