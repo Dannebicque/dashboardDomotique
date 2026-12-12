@@ -71,7 +71,7 @@ async function command(action: 'play' | 'pause' | 'next' | 'previous') {
     </div>
 
     <div class="now-playing">
-      <img v-if="track.coverUrl && !coverFailed" :src="track.coverUrl" :alt="`Pochette de ${track.album}`" class="album-cover" @error="coverFailed = true">
+      <img v-if="hasTrack && track.coverUrl && !coverFailed" :src="track.coverUrl" :alt="`Pochette de ${track.album}`" class="album-cover" @error="coverFailed = true">
       <div v-else class="album-cover album-placeholder" role="img" aria-label="Pochette musicale par défaut"><Music2 :size="42" aria-hidden="true" /></div>
       <div class="track-info">
         <div class="track-title">{{ track.title }}</div>
