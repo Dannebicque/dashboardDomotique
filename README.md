@@ -150,3 +150,30 @@ Archives are private (mode 600) and stored outside the repository by default. Th
 - Garder l'administration distante désactivée si inutile. Ne pas exposer le dashboard sur Internet.
 - Vérifier les réglages de protection de batterie disponibles sur la tablette avant un branchement permanent.
 - Tester le redémarrage de la tablette, la coupure Wi-Fi, le redémarrage du serveur et le retour de veille.
+
+
+## Sauvegarde complète et migration
+
+Prérequis sur l'hôte : Bash, Python 3, Git, Docker Compose. Les scripts sont à exécuter depuis un compte autorisé à gérer Docker. Sous Windows, utiliser un environnement Linux/WSL avec accès Docker.
+
+```bash
+bash scripts/backup-full.sh "$HOME/dashboard-backups"
+```
+
+La sauvegarde arrête brièvement les services pour éviter les écritures concurrentes, puis redémarre ceux qui étaient actifs. Éviter les horaires d'automatismes importants. Elle contient le volume integrations, api/.env.local, le fichier .env Compose s'il existe et la révision Git. Les préférences propres au navigateur ne sont pas incluses. Les archives contiennent des secrets en clair : stockage privé, idéalement disque ou NAS chiffré. La rotation conserve une union des 7 derniers jours sauvegardés, 4 semaines et 3 mois distincts.
+
+Exemple de cron quotidien à 03:15 (adapter les chemins absolus, vérifier PATH et accès Docker) :
+
+```cron
+15 3 * * * /bin/bash /chemin/dashboardDomotique/scripts/backup-full.sh /chemin/prive/backups >> /chemin/prive/backup.log 2>&1
+```
+
+Pour un NAS, vérifier que le montage est réellement disponible avant de lancer le script. Ne pas utiliser un répertoire partagé publiquement.
+
+Restauration : utiliser uniquement une archive de confiance, vérifier la révision Git, initialiser la configuration et construire les images sur le serveur cible, puis :
+
+```bash
+bash scripts/restore-full.sh /chemin/dashboard-YYYYMMDD-HHMMSS.tar.gz
+```
+
+Le script valide les entrées de l'archive, demande confirmation, crée une sauvegarde de sécurité, arrête les services et remplace les données. Il laisse les services arrêtés pour vérifier les adresses LAN, les callbacks OAuth et la configuration avant `docker compose up -d --build`. En cas d'échec, ne pas redémarrer avant d'avoir inspecté ou restauré la sauvegarde de sécurité. Ne jamais utiliser `docker compose down -v` sur l'installation réelle.
