@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import TopBar from '../components/TopBar.vue'
 import { realHomeApi, type ApiLight, type HueScene } from '../services/homeService'
-import { scenarios, loadScenarios, scenarioReady, scenarioSaving, scenarioLoadError, saveScenarios, actionLabel, runScenario, runningScenario, scenarioFeedback, scenarioFailed, type Scenario, type ScenarioAction } from '../services/scenarios'
+import { scenarioIcons, scenarioColors, scenarioIcon, scenarioColor, newScenarioId, scenarios, loadScenarios, scenarioReady, scenarioSaving, scenarioLoadError, saveScenarios, actionLabel, runScenario, runningScenario, scenarioFeedback, scenarioFailed, type Scenario, type ScenarioAction } from '../services/scenarios'
 const lights = ref<ApiLight[]>([])
 const scenes = ref<HueScene[]>([])
 const discoveryError = ref('')
@@ -24,8 +24,26 @@ async function discover() {
 onMounted(() => { void discover(); void loadScenarios() })
 function edit(s?: Scenario) {
   error.value = ''
-  draft.value = s ? JSON.parse(JSON.stringify(s)) : { id: crypto.randomUUID?.() ?? Date.now().toString(36) + Math.random().toString(36).slice(2), name: '', pinned: true, actions: [] }
+  draft.value = s ? JSON.parse(JSON.stringify(s)) : { id: newScenarioId(), name: '', pinned: true, actions: [] }
   target.value = ''
+}
+function duplicate(s: Scenario) {
+  edit(s)
+  if (draft.value) {
+    draft.value.id = newScenarioId()
+    draft.value.name = (s.name.slice(0, 51) + ' (copie)')
+    draft.value.pinned = false
+  }
+}
+async function reorder(s: Scenario, offset: number) {
+  const next = [...scenarios.value]
+  const index = next.findIndex(item => item.id === s.id)
+  if (index < 0 || index + offset < 0 || index + offset >= next.length) return
+  const [item] = next.splice(index, 1)
+  if (!item) return
+  next.splice(index + offset, 0, item)
+  try { error.value = ''; await saveScenarios(next) }
+  catch (e) { error.value = e instanceof Error ? e.message : 'Ordre non enregistré.' }
 }
 function add() {
   if (!draft.value || draft.value.actions.length >= 30) return
@@ -73,10 +91,13 @@ async function remove(s: Scenario) {
       <button class="secondary-button" :disabled="scenarioSaving" @click="loadScenarios">Actualiser les scénarios</button>
       <p v-if="error" role="alert">{{ error }}</p>
       <p v-if="!scenarios.length">Crée un scénario à partir de tes lumières, ambiances Hue et commandes Spotify.</p>
-      <div v-for="s in scenarios" :key="s.id" class="scenario-row">
-        <div class="scenario-name"><strong>{{ s.name }}</strong><small>{{ s.actions.length }} action(s){{ s.pinned ? ' · Accueil' : '' }}</small></div>
+      <div v-for="(s, index) in scenarios" :key="s.id" class="scenario-row">
+        <component :is="scenarioIcon(s)" :size="24" :style="{ color: scenarioColor(s) }" aria-hidden="true" /><div class="scenario-name"><strong>{{ s.name }}</strong><small>{{ s.actions.length }} action(s){{ s.pinned ? ' · Accueil' : '' }}</small></div>
         <button class="primary-button" :disabled="!!runningScenario || !scenarioReady || scenarioSaving" @click="runScenario(s)">{{ runningScenario === s.id ? 'En cours…' : 'Lancer' }}</button>
         <button class="secondary-button" :disabled="!!runningScenario || !scenarioReady || scenarioSaving" @click="edit(s)">Modifier</button>
+        <button class="secondary-button" :disabled="!!runningScenario || !scenarioReady || scenarioSaving || index === 0" aria-label="Monter le scénario" @click="reorder(s, -1)">↑</button>
+        <button class="secondary-button" :disabled="!!runningScenario || !scenarioReady || scenarioSaving || index === scenarios.length - 1" aria-label="Descendre le scénario" @click="reorder(s, 1)">↓</button>
+        <button class="secondary-button" :disabled="!!runningScenario || !scenarioReady || scenarioSaving" @click="duplicate(s)">Dupliquer</button>
         <button class="secondary-button" :disabled="!!runningScenario || !scenarioReady || scenarioSaving" @click="remove(s)">Supprimer</button>
       </div>
     </section>
@@ -86,6 +107,14 @@ async function remove(s: Scenario) {
       <p v-if="!draft.actions.length">Ajoute au moins une action avant d’enregistrer.</p>
       <label>Nom <input v-model="draft.name" maxlength="60" required></label>
       <label class="inline"><input v-model="draft.pinned" type="checkbox"> Afficher sur l'accueil</label>
+      <small>Les trois premiers scénarios épinglés dans la liste apparaissent sur l’accueil.</small>
+      <fieldset class="appearance"><legend>Icône</legend>
+        <button v-for="(icon, key) in scenarioIcons" :key="key" type="button" class="secondary-button appearance-option" :aria-label="key" :aria-pressed="(draft.icon ?? 'zap') === key" @click="draft.icon = key"><component :is="icon" :size="24" aria-hidden="true" /></button>
+      </fieldset>
+      <fieldset class="appearance"><legend>Couleur</legend>
+        <button type="button" class="secondary-button appearance-option" :aria-pressed="!draft.color" @click="draft.color = undefined">Auto</button>
+        <button v-for="color in scenarioColors" :key="color" type="button" class="secondary-button appearance-option" :aria-label="'Couleur ' + color" :aria-pressed="draft.color === color" @click="draft.color = color"><span class="swatch" :style="{ backgroundColor: color }"></span></button>
+      </fieldset>
       <ol>
         <li v-for="(action, index) in draft.actions" :key="index" class="scenario-row">
           <span class="scenario-name">{{ actionLabel(action) }}</span>
@@ -118,4 +147,8 @@ label { display: grid; gap: 6px; }
 label.inline { display: flex; align-items: center; }
 input:not([type=checkbox]), select { color: var(--text); background: var(--panel-soft); border: 1px solid var(--line); border-radius: 8px; padding: 10px; min-width: 0; }
 button { min-height: 44px; }
+.appearance { display: flex; flex-wrap: wrap; gap: 8px; border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+.appearance-option { min-width: 44px; display: inline-flex; align-items: center; justify-content: center; }
+.appearance-option[aria-pressed=true] { outline: 2px solid var(--accent); outline-offset: 1px; }
+.swatch { width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--muted); }
 </style>
