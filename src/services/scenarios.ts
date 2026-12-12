@@ -30,7 +30,7 @@ export async function loadScenarios() {
     scenarios.value = data.scenarios
     scenarioReady.value = true
     scenarioLoadError.value = ''
-  } catch { scenarioReady.value = false; scenarioLoadError.value = 'Scénarios serveur indisponibles. Réessayez.' }
+  } catch (e) { scenarioReady.value = false; scenarioLoadError.value = e instanceof Error ? e.message : 'Scénarios serveur indisponibles. Réessayez.' }
   finally { loading = false }
 }
 export const runningScenario = ref<string | null>(null)
