@@ -60,8 +60,17 @@ final readonly class ScenarioStore
                     if (!in_array($a['command'] ?? null, ['play', 'pause'], true)) return false;
                     continue;
                 }
-                if (!in_array($kind, ['light', 'scene'], true) || !is_string($a['id'] ?? null) || !preg_match('/^[a-zA-Z0-9-]{1,80}$/D', $a['id']) || !is_string($a['label'] ?? null) || strlen($a['label']) > 240) return false;
-                if ($kind === 'light' && (!is_bool($a['on'] ?? null) || (array_key_exists('brightness', $a) && (!is_int($a['brightness']) || $a['brightness'] < 1 || $a['brightness'] > 100)))) return false;
+                if ($kind === 'all_off') continue;
+                if ($kind === 'volume') {
+                    if (!is_int($a['volume'] ?? null) || $a['volume'] < 0 || $a['volume'] > 100) return false;
+                    continue;
+                }
+                if ($kind === 'playlist') {
+                    if (!is_string($a['uri'] ?? null) || !preg_match('/^spotify:(playlist|album):[a-zA-Z0-9]+$/D', $a['uri']) || !is_string($a['label'] ?? null) || strlen($a['label']) > 500) return false;
+                    continue;
+                }
+                if (!in_array($kind, ['light', 'scene', 'room'], true) || !is_string($a['id'] ?? null) || !preg_match('/^[a-zA-Z0-9-]{1,80}$/D', $a['id']) || !is_string($a['label'] ?? null) || strlen($a['label']) > 240) return false;
+                if (in_array($kind, ['light', 'room'], true) && (!is_bool($a['on'] ?? null) || (array_key_exists('brightness', $a) && (!is_int($a['brightness']) || $a['brightness'] < 1 || $a['brightness'] > 100)))) return false;
             }
         }
         return true;
