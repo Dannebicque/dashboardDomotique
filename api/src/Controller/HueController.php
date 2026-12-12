@@ -7,7 +7,6 @@ use App\Infrastructure\Hue\HuePairingService;
 use App\Infrastructure\Integration\CredentialStore;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\StreamedResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
 #[Route('/api/integrations/hue')]
@@ -64,37 +63,9 @@ final readonly class HueController
     }
 
     #[Route('/events', methods: ['GET'])]
-    public function events(): StreamedResponse
+    public function events(): JsonResponse
     {
-        $response = new StreamedResponse(function (): void {
-            // This endpoint deliberately stays open for the lifetime of the
-            // browser EventSource. Keep the rest of PHP's execution limit unchanged.
-            set_time_limit(0);
-            ignore_user_abort(false);
-
-            while (ob_get_level() > 0) {
-                ob_end_flush();
-            }
-            ob_implicit_flush(true);
-
-            echo ": connected\n\n";
-            flush();
-
-            $this->hue->streamEvents(static function (string $chunk): void {
-                if (connection_aborted()) {
-                    return;
-                }
-
-                echo $chunk;
-                flush();
-            });
-        });
-
-        $response->headers->set('Content-Type', 'text/event-stream');
-        $response->headers->set('Cache-Control', 'no-cache');
-        $response->headers->set('X-Accel-Buffering', 'no');
-
-        return $response;
+        return new JsonResponse(['error' => 'Hue events require the dedicated relay.'], 503);
     }
 
     #[Route('', methods: ['DELETE'])]
