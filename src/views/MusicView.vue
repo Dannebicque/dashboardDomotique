@@ -18,6 +18,17 @@ let refreshing = false
 let disposed = false
 let commandTimer: number | undefined
 const devices = ref<Array<{ id: string; name: string; type: string; is_active: boolean; volume_percent: number | null }>>([])
+const preferred = ref('')
+const preferredBusy = ref(false)
+const preferredError = ref('')
+const preferredAvailable = computed(()=>devices.value.some(d=>d.id===preferred.value))
+const targetDevice = computed(()=>preferred.value ? (preferredAvailable.value?preferred.value:'') : playback.value?.device?.id || devices.value.find(d=>d.is_active)?.id || '')
+async function savePreferred(event:Event){
+  const id=(event.target as HTMLSelectElement).value
+  preferredBusy.value=true;preferredError.value=''
+  try{preferred.value=(await integrationApi.spotifySavePreferred(id)).deviceId??''}catch(e){preferredError.value=e instanceof Error?e.message:'Préférence non enregistrée'}
+  finally{preferredBusy.value=false}
+}
 const liveProgressMs = ref(0)
 let progressTimer: number | undefined
 let syncTimer: number | undefined
@@ -82,8 +93,9 @@ async function refresh() {
       devices.value = []
       return
     }
-    const [queueData, deviceData] = await Promise.allSettled([integrationApi.spotifyQueue(), integrationApi.spotifyDevices()])
+    const [queueData, deviceData, preferenceData] = await Promise.allSettled([integrationApi.spotifyQueue(), integrationApi.spotifyDevices(),integrationApi.spotifyPreferred()])
     if (disposed) return
+    if (preferenceData.status==='fulfilled' && !preferredBusy.value) preferred.value=preferenceData.value.deviceId??''
     queueError.value = queueData.status === 'rejected'
     deviceError.value = deviceData.status === 'rejected'
     queue.value = queueData.status === 'fulfilled' ? mapQueue(queueData.value.queue) : []
@@ -123,7 +135,7 @@ function command(action: 'play' | 'pause' | 'next' | 'previous') {
 }
 
 function searchCommand(uri: string, queue: boolean) {
-  const deviceId = playback.value?.device?.id || devices.value.find(device => device.is_active)?.id
+  const deviceId = targetDevice.value
   if (!deviceId) return
   return runCommand(() => queue ? integrationApi.spotifyEnqueue(uri, deviceId) : integrationApi.spotifyPlayUri(uri, deviceId))
 }
@@ -175,7 +187,7 @@ onBeforeUnmount(() => {
     </section>
 
     <p v-if="error" class="settings-error" role="alert">{{ error }}</p>
-    <SpotifySearch :configured="configured" :device-id="playback?.device?.id || devices.find(device => device.is_active)?.id || ''" :busy="busy" @command="searchCommand" />
+    <SpotifySearch :configured="configured" :device-id="targetDevice" :busy="busy" @command="searchCommand" />
     <section class="music-layout">
       <article class="panel music-player">
         <img v-if="current.durationMs > 0 && current.coverUrl && !coverFailed" :src="current.coverUrl" :alt="`Pochette de ${current.album}`" class="music-cover" @error="coverFailed = true">
@@ -189,12 +201,12 @@ onBeforeUnmount(() => {
           <div class="music-controls">
             <button :disabled="busy || !configured || !playback?.device" :aria-pressed="shuffleEnabled" aria-label="Lecture aléatoire" @click="toggleShuffle"><Shuffle :size="20" /></button>
             <button :disabled="busy || !configured || !playback?.device" aria-label="Précédent" @click="command('previous')"><SkipBack :size="25" /></button>
-            <button :disabled="busy || !configured || !playback?.device" class="music-play" :aria-label="isPlaying ? 'Pause' : 'Lecture'" @click="command(isPlaying ? 'pause' : 'play')">
+            <button :disabled="busy || !configured || (isPlaying ? !playback?.device : !targetDevice)" class="music-play" :aria-label="isPlaying ? 'Pause' : 'Lecture'" @click="command(isPlaying ? 'pause' : 'play')">
               <Pause v-if="isPlaying" :size="28" />
               <Play v-else :size="28" />
             </button>
             <button :disabled="busy || !configured || !playback?.device" aria-label="Suivant" @click="command('next')"><SkipForward :size="25" /></button>
-            <button :aria-pressed="repeatState !== 'off'" :aria-label="`Répéter : ${repeatState}`" @click="cycleRepeat"><Repeat2 :size="20" /></button>
+            <button :disabled="busy || !configured || !playback?.device" :aria-pressed="repeatState !== 'off'" :aria-label="`Répéter : ${repeatState}`" @click="cycleRepeat"><Repeat2 :size="20" /></button>
           </div>
           <div class="volume-control"><Volume2 :size="20" /><input :disabled="busy || !configured || playback?.device?.volume_percent == null" :value="volume" type="range" min="0" max="100" aria-label="Volume" @change="changeVolume"><span>{{ volume }}%</span></div>
         </div>
@@ -209,6 +221,9 @@ onBeforeUnmount(() => {
             <option value="" disabled>Choisir un appareil</option>
             <option v-for="device in devices" :key="device.id" :value="device.id">{{ device.name }}</option>
           </select>
+          <label class="preferred-device">Appareil préféré <select class="secondary-button spotify-device-select" :value="preferred" :disabled="preferredBusy || !configured" @change="savePreferred"><option value="">Appareil actif (automatique)</option><option v-if="preferred && !preferredAvailable" :value="preferred">Appareil préféré indisponible</option><option v-for="d in devices.filter(d=>d.id)" :key="d.id" :value="d.id">{{ d.name }}</option></select></label>
+          <p v-if="preferredError" role="alert">{{ preferredError }}</p>
+          <p v-else-if="preferred && !preferredAvailable">Allume l’appareil préféré pour lancer la lecture.</p>
         </article>
         <article class="panel queue-card">
           <div class="panel-heading"><div><div class="card-eyebrow">À suivre</div><h2>File d'attente</h2></div><ListMusic :size="24" /></div>
@@ -226,6 +241,7 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .music-placeholder { display: grid; place-items: center; aspect-ratio: 1; background: linear-gradient(145deg, #26382c, #14221b); color: #d9efa4; }
+.preferred-device { display:grid; gap:6px; margin-top:12px; }
 .spotify-device-select {
   color: var(--text);
   background-color: var(--panel-soft);
