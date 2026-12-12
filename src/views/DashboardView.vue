@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { CloudRain, Droplets, House, Lightbulb, Wind, Zap, Ellipsis } from 'lucide-vue-next'
+import { CloudRain, Droplets, House, Lightbulb, Wind, Ellipsis } from 'lucide-vue-next'
 import { displayPreferences } from '../services/displayPreferences'
-import { scenarios, loadScenarios, scenarioReady, scenarioLoadError, runningScenario, scenarioFeedback, scenarioFailed, runScenario } from '../services/scenarios'
+import { scenarioIcon, scenarioColor, scenarios, loadScenarios, scenarioReady, scenarioLoadError, runningScenario, scenarioFeedback, scenarioFailed, runScenario } from '../services/scenarios'
 import SpotifyCard from '../components/SpotifyCard.vue'
 import TopBar from '../components/TopBar.vue'
 import { homeService, realHomeApi, type ClimateSensor, type DashboardData } from '../services/homeService'
@@ -154,7 +154,7 @@ onBeforeUnmount(() => {
         <div class="state-row"><div class="state-icon"><House :size="22" /></div><div><strong>{{ hueAvailable && hueRooms.some(room => room.shutters.length) ? shuttersOpen : '—' }} volets</strong><span>ouverts ou partiels</span></div></div>
         <div class="scenario-shortcuts" aria-label="Scénarios favoris">
           <button v-for="s in pinnedScenarios" :key="s.id" class="secondary-button scenario-shortcut" :disabled="!!runningScenario" :title="s.name" @click="runScenario(s)">
-            <Zap :size="20" aria-hidden="true" /><span>{{ runningScenario === s.id ? 'En cours…' : s.name }}</span>
+            <component :is="scenarioIcon(s)" :size="20" :style="{ color: scenarioColor(s) }" aria-hidden="true" /><span>{{ runningScenario === s.id ? 'En cours…' : s.name }}</span>
           </button>
           <RouterLink to="/scenarios" class="secondary-button scenario-shortcut" :aria-label="pinnedScenarios.length ? 'Tous les scénarios' : 'Gérer les scénarios'">
             <Ellipsis :size="20" aria-hidden="true" /><span>{{ pinnedScenarios.length ? 'Tous' : 'Scénarios' }}</span>
