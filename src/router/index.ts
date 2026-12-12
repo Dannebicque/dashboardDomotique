@@ -4,6 +4,7 @@ import HomeControlView from '../views/HomeControlView.vue'
 import LightingView from '../views/LightingView.vue'
 import ShuttersView from '../views/ShuttersView.vue'
 import MusicView from '../views/MusicView.vue'
+import SystemView from '../views/SystemView.vue'
 import SettingsView from '../views/SettingsView.vue'
 import AutomationsView from '../views/AutomationsView.vue'
 import ScenariosView from '../views/ScenariosView.vue'
@@ -20,6 +21,7 @@ export default createRouter({
     { path: '/climat', name: 'climate', component: ClimateView },
     { path: '/automatismes', name: 'automations', component: AutomationsView },
     { path: '/scenarios', name: 'scenarios', component: ScenariosView },
+    { path: '/systeme', name: 'system', component: SystemView },
     { path: '/reglages', name: 'settings', component: SettingsView },
   ],
 })
