@@ -117,3 +117,22 @@
 }
 button:focus-visible,a:focus-visible,input:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 button:disabled { cursor: not-allowed; opacity: .55; }
+
+/* Device-local display preferences */
+:root { color-scheme: dark; }
+:root[data-theme="light"] { color-scheme: light; --bg:#f1f4ee; --panel:#ffffff; --panel-soft:#e7ede3; --line:#cbd5c8; --muted:#526257; --text:#19251c; --accent:#456b25; --accent-strong:#527a30; --warning:#805900; color:var(--text); background:var(--bg); }
+:root[data-theme="light"] .bottom-nav { background:rgba(255,255,255,.95); }
+:root[data-theme="light"] .nav-item { color:var(--muted); }
+:root[data-theme="light"] :is(.primary-button,.play-button,.music-play,.room-tab.is-active) { color:white; }
+:root[data-theme="light"] .track-album { color:var(--muted); }
+:root[data-theme="light"] :is(.progress-track,.music-progress) { background:var(--panel-soft); }
+select, input:not([type="checkbox"]):not([type="range"]) { font:inherit; color:var(--text); background-color:var(--panel-soft); border-color:var(--line); }
+select option { color:var(--text); background:var(--panel); }
+.home-overview.weather-hidden { grid-template-columns:1fr; }
+@media(min-width:720px) { .weather-hidden .home-climate-summary { grid-template-columns:repeat(4,minmax(0,1fr)); } }
+.compact-home .dashboard-page .hero { padding:12px 0; }
+.compact-home .dashboard-page .panel { padding:12px; min-height:0; }
+.compact-home .dashboard-page :is(.home-overview,.home-climate-summary,.dashboard-grid) { gap:8px; }
+.compact-home .dashboard-page .weather-main { margin:10px 0; }
+.compact-home .dashboard-page .weather-temperature { font-size:3rem; }
+.compact-home .dashboard-page .state-row { margin-top:8px; }
