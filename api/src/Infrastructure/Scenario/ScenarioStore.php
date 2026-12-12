@@ -56,6 +56,9 @@ final readonly class ScenarioStore
             foreach ($s['actions'] as $a) {
                 if (!is_array($a)) return false;
                 $kind = $a['kind'] ?? null;
+                if (isset($a['deviceId']) && (!is_string($a['deviceId']) || strlen($a['deviceId'])>256 || $a['deviceId']==='')) return false;
+                if ($kind === 'shuffle') { if (!is_bool($a['enabled']??null)) return false; continue; }
+                if ($kind === 'repeat') { if (!in_array($a['state']??null,['off','context','track'],true)) return false; continue; }
                 if ($kind === 'music') {
                     if (!in_array($a['command'] ?? null, ['play', 'pause'], true)) return false;
                     continue;
