@@ -146,6 +146,7 @@ export interface HueScene {
 }
 
 export const realHomeApi = {
+  groups: () => api<Array<{id: string; name: string}>>('/api/integrations/hue/groups'),
   lights: () => api<ApiLight[]>('/api/lights'),
   rooms: () => api<Room[]>('/api/rooms'),
   hueEvents: (onChange: () => void) => {
