@@ -1,5 +1,7 @@
 services:
   php:
+    environment:
+      APP_VERSION: ${APP_VERSION:-unknown}
     build:
       context: .
       target: api
