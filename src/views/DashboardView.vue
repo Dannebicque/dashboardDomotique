@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { CloudRain, Droplets, House, Lightbulb, Wind } from 'lucide-vue-next'
 import { displayPreferences } from '../services/displayPreferences'
+import { scenarios, runningScenario, scenarioFeedback, scenarioFailed, runScenario } from '../services/scenarios'
 import SpotifyCard from '../components/SpotifyCard.vue'
 import TopBar from '../components/TopBar.vue'
 import { homeService, realHomeApi, type ClimateSensor, type DashboardData } from '../services/homeService'
@@ -142,6 +143,13 @@ onBeforeUnmount(() => {
       </div>
     </section>
 
+    <section class="panel home-scenarios">
+      <div class="panel-heading"><h2>Scénarios</h2><RouterLink to="/scenarios" class="secondary-button">Gérer</RouterLink></div>
+      <div v-if="scenarios.some(s => s.pinned)" class="scenario-shortcuts">
+        <button v-for="s in scenarios.filter(s => s.pinned)" :key="s.id" class="secondary-button" :disabled="!!runningScenario" @click="runScenario(s)">{{ runningScenario === s.id ? 'En cours…' : s.name }}</button>
+      </div>
+      <p v-if="scenarioFeedback" :role="scenarioFailed ? 'alert' : 'status'">{{ scenarioFeedback }}</p>
+    </section>
     <section class="dashboard-grid dashboard-grid--compact">
       <SpotifyCard v-if="spotify" :track="spotify" @refresh="refreshDashboard" />
       <article v-else class="panel spotify-card">Spotify indisponible</article>
@@ -154,3 +162,9 @@ onBeforeUnmount(() => {
     </section>
   </div>
 </template>
+
+<style scoped>
+.home-scenarios { margin-bottom: 12px; }
+.scenario-shortcuts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.scenario-shortcuts button { min-height: 44px; }
+</style>
