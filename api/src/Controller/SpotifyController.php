@@ -45,7 +45,8 @@ final readonly class SpotifyController
     #[Route('/callback', methods: ['GET'])]
     public function callback(Request $request): JsonResponse|RedirectResponse
     {
-        if (!hash_equals((string) $request->getSession()->remove('spotify_oauth_state'), (string) $request->query->get('state'))) {
+        $expected = $request->getSession()->remove('spotify_oauth_state');
+        if (!is_string($expected) || $expected === '' || !hash_equals($expected, $request->query->getString('state')) || $request->query->getString('code') === '') {
             return new JsonResponse(['error' => 'Invalid OAuth state.'], 400);
         }
         $this->spotify->exchangeCode((string) $request->query->get('code'), $this->redirectUri);
@@ -114,6 +115,18 @@ final readonly class SpotifyController
     public function queue(): JsonResponse
     {
         return new JsonResponse($this->spotify->queue());
+    }
+
+    #[Route('/preferred-device', methods: ['GET','PUT'])]
+    public function preferredDevice(Request $request): JsonResponse
+    {
+        if ($request->isMethod('PUT')) {
+            $id=$request->toArray()['deviceId']??null;
+            if (!is_string($id) || strlen($id)>256) return new JsonResponse(['error'=>'Appareil invalide'],422);
+            try { $this->spotify->savePreferredDevice($id); }
+            catch (\Throwable) { return new JsonResponse(['error'=>'Appareil Spotify indisponible'],409); }
+        }
+        return new JsonResponse(['deviceId'=>$this->spotify->preferredDevice()]);
     }
 
     #[Route('/devices', methods: ['GET'])]
