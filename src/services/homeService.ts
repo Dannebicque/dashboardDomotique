@@ -236,7 +236,7 @@ export const scenarioApi = {
   save: (revision: number, scenarios: import('./scenarios').Scenario[]) => api<{ revision: number; scenarios: import('./scenarios').Scenario[] }>('/api/scenarios', { method: 'PUT', body: JSON.stringify({ revision, scenarios }) }),
 }
 
-export interface AutomationRule { id: string; scenarioId: string; enabled: boolean; time: string; days: number[]; trigger?: 'time' | 'sunrise' | 'sunset'; offset?: number }
+export interface AutomationRule { id: string; scenarioId: string; enabled: boolean; time: string; days: number[]; trigger?: 'time' | 'sunrise' | 'sunset' | 'climate'; offset?: number; condition?: {sensorId:string; metric:string; direction:'above'|'below'; threshold:number; hysteresis:number; cooldown:number} }
 export interface AutomationHistory { ruleId: string; scenarioId: string; at: string; result: { status: string; completed?: number; total?: number; error?: string } }
 export const automationApi = {
   list: () => api<{revision: number; rules: AutomationRule[]}>('/api/automations'),
