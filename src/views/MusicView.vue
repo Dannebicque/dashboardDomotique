@@ -197,7 +197,7 @@ onBeforeUnmount(() => {
           <div class="panel-heading"><div><div class="card-eyebrow">Sortie audio</div><h2>{{ deviceName }}</h2></div><Airplay :size="24" /></div>
           <p>{{ playback?.device ? deviceType + ' · Connecté' : configured ? 'Aucun appareil actif' : 'Spotify indisponible ou non configuré' }}</p>
           <p v-if="deviceError">Liste des appareils indisponible</p>
-          <select class="secondary-button" aria-label="Choisir un appareil Spotify" :disabled="busy || !configured || !devices.length" :value="playback?.device?.id ?? ''" @change="changeDevice">
+          <select class="secondary-button spotify-device-select" aria-label="Choisir un appareil Spotify" :disabled="busy || !configured || !devices.length" :value="playback?.device?.id ?? ''" @change="changeDevice">
             <option value="" disabled>Choisir un appareil</option>
             <option v-for="device in devices" :key="device.id" :value="device.id">{{ device.name }}</option>
           </select>
@@ -218,4 +218,16 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .music-placeholder { display: grid; place-items: center; aspect-ratio: 1; background: linear-gradient(145deg, #26382c, #14221b); color: #d9efa4; }
+.spotify-device-select {
+  color-scheme: dark;
+  color: #e8eee5;
+  background-color: #26382c;
+}
+.spotify-device-select option {
+  color: #e8eee5;
+  background-color: #26382c;
+}
+.spotify-device-select:disabled {
+  color: #b6c4b5;
+}
 </style>
