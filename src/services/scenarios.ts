@@ -1,5 +1,5 @@
 import { ref } from 'vue'
-import { realHomeApi, integrationApi } from './homeService'
+import { realHomeApi, integrationApi, scenarioApi } from './homeService'
 
 export type ScenarioAction =
   | { kind: 'light'; id: string; label: string; on: boolean; brightness?: number }
@@ -13,13 +13,37 @@ function read(): Scenario[] {
     return Array.isArray(data) ? data.filter(s => typeof s?.id === 'string' && typeof s.name === 'string' && Array.isArray(s.actions)) : []
   } catch { return [] }
 }
-export const scenarios = ref<Scenario[]>(read())
+export const scenarios = ref<Scenario[]>([])
+export const scenarioReady = ref(false)
+export const scenarioSaving = ref(false)
+export const scenarioLoadError = ref('')
+let revision = 0
+let loading = false
+export async function loadScenarios() {
+  if (loading || scenarioSaving.value) return
+  loading = true
+  try {
+    let data = await scenarioApi.list()
+    const legacy = read()
+    if (data.revision === 0 && legacy.length) data = await scenarioApi.save(0, legacy)
+    revision = data.revision
+    scenarios.value = data.scenarios
+    scenarioReady.value = true
+    scenarioLoadError.value = ''
+  } catch { scenarioReady.value = false; scenarioLoadError.value = 'Scénarios serveur indisponibles. Réessayez.' }
+  finally { loading = false }
+}
 export const runningScenario = ref<string | null>(null)
 export const scenarioFeedback = ref('')
 export const scenarioFailed = ref(false)
-export function saveScenarios(next: Scenario[]) {
-  localStorage.setItem(key, JSON.stringify(next))
-  scenarios.value = next
+export async function saveScenarios(next: Scenario[]) {
+  if (!scenarioReady.value || scenarioSaving.value || loading) throw new Error('Scénarios indisponibles ou sauvegarde en cours.')
+  scenarioSaving.value = true
+  try {
+    const data = await scenarioApi.save(revision, next)
+    revision = data.revision
+    scenarios.value = data.scenarios
+  } finally { scenarioSaving.value = false }
 }
 export function actionLabel(action: ScenarioAction): string {
   if (action.kind === 'light') return action.label + (action.on ? ' · Allumer' + (action.brightness !== undefined ? ' ' + action.brightness + '%' : '') : ' · Éteindre')
