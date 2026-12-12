@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { CloudRain, Droplets, House, Lightbulb, Wind } from 'lucide-vue-next'
+import { CloudRain, Droplets, House, Lightbulb, Wind, Zap, Ellipsis } from 'lucide-vue-next'
 import { displayPreferences } from '../services/displayPreferences'
 import { scenarios, loadScenarios, scenarioReady, scenarioLoadError, runningScenario, scenarioFeedback, scenarioFailed, runScenario } from '../services/scenarios'
 import SpotifyCard from '../components/SpotifyCard.vue'
@@ -24,6 +24,7 @@ const temperatures = computed(() => [
   { name: 'Étage', sensor: climate.value.find(sensor => sensor.kind === 'indoor' && /[eé]tage/i.test(sensor.name)) },
 ])
 const rain = computed(() => climate.value.find(sensor => sensor.kind === 'rain'))
+const pinnedScenarios = computed(() => scenarioReady.value ? scenarios.value.filter(s => s.pinned).slice(0, 3) : [])
 const wind = computed(() => climate.value.find((sensor) => sensor.kind === 'wind'))
 
 let dashboardRefreshing = false
@@ -144,14 +145,6 @@ onBeforeUnmount(() => {
       </div>
     </section>
 
-    <section class="panel home-scenarios">
-      <div class="panel-heading"><h2>Scénarios</h2><RouterLink to="/scenarios" class="secondary-button">Gérer</RouterLink></div>
-      <div v-if="scenarioReady && scenarios.some(s => s.pinned)" class="scenario-shortcuts">
-        <button v-for="s in scenarios.filter(s => s.pinned)" :key="s.id" class="secondary-button" :disabled="!!runningScenario" @click="runScenario(s)">{{ runningScenario === s.id ? 'En cours…' : s.name }}</button>
-      </div>
-      <p v-if="scenarioLoadError" role="alert">{{ scenarioLoadError }}</p>
-      <p v-if="scenarioFeedback" :role="scenarioFailed ? 'alert' : 'status'">{{ scenarioFeedback }}</p>
-    </section>
     <section class="dashboard-grid dashboard-grid--compact">
       <SpotifyCard v-if="spotify" :track="spotify" @refresh="refreshDashboard" />
       <article v-else class="panel spotify-card">Spotify indisponible</article>
@@ -159,14 +152,24 @@ onBeforeUnmount(() => {
         <div class="panel-heading"><div><div class="card-eyebrow">Maison</div><h2>État rapide</h2></div></div>
         <div class="state-row"><div class="state-icon state-icon--light"><Lightbulb :size="22" /></div><div><strong>{{ hueAvailable ? lightsOn : '—' }} lumières</strong><span>allumées</span></div></div>
         <div class="state-row"><div class="state-icon"><House :size="22" /></div><div><strong>{{ hueAvailable && hueRooms.some(room => room.shutters.length) ? shuttersOpen : '—' }} volets</strong><span>ouverts ou partiels</span></div></div>
-        <RouterLink to="/eclairage" class="primary-button">Piloter l’éclairage</RouterLink>
+        <div class="scenario-shortcuts" aria-label="Scénarios favoris">
+          <button v-for="s in pinnedScenarios" :key="s.id" class="secondary-button scenario-shortcut" :disabled="!!runningScenario" :title="s.name" @click="runScenario(s)">
+            <Zap :size="20" aria-hidden="true" /><span>{{ runningScenario === s.id ? 'En cours…' : s.name }}</span>
+          </button>
+          <RouterLink to="/scenarios" class="secondary-button scenario-shortcut" :aria-label="pinnedScenarios.length ? 'Tous les scénarios' : 'Gérer les scénarios'">
+            <Ellipsis :size="20" aria-hidden="true" /><span>{{ pinnedScenarios.length ? 'Tous' : 'Scénarios' }}</span>
+          </RouterLink>
+        </div>
+        <p v-if="scenarioLoadError" class="scenario-feedback" role="alert">{{ scenarioLoadError }}</p>
+        <p v-if="scenarioFeedback" class="scenario-feedback" :role="scenarioFailed ? 'alert' : 'status'">{{ scenarioFeedback }}</p>
       </article>
     </section>
   </div>
 </template>
 
 <style scoped>
-.home-scenarios { margin-bottom: 12px; }
-.scenario-shortcuts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-.scenario-shortcuts button { min-height: 44px; }
+.scenario-shortcuts { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
+.scenario-shortcut { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 0; min-height: 44px; padding: 6px; color: var(--text); }
+.scenario-shortcut span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .75rem; }
+.scenario-feedback { font-size: .75rem; margin: 0; overflow-wrap: anywhere; }
 </style>
