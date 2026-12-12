@@ -11,12 +11,26 @@ use Symfony\Component\Routing\Attribute\Route;
 #[Route('/api/scenarios')]
 final readonly class ScenarioController
 {
-    public function __construct(private ScenarioStore $store, private LoggerInterface $logger) {}
+    public function __construct(private ScenarioStore $store, private LoggerInterface $logger, private \App\Infrastructure\Scenario\ScenarioRunner $runner) {}
 
     #[Route('', methods: ['GET'])]
     public function list(): JsonResponse
     {
         return new JsonResponse($this->store->read());
+    }
+
+    #[Route('/{id}/run', methods: ['POST'])]
+    public function run(string $id): JsonResponse
+    {
+        try {
+            $result = $this->runner->run($id);
+            return new JsonResponse($result, match ($result['status']) {
+                'busy' => 409, 'missing' => 404, 'invalid' => 422, default => 200,
+            });
+        } catch (\Throwable $e) {
+            $this->logger->error('Scenario execution unavailable', ['exception_type' => $e::class]);
+            return new JsonResponse(['error' => 'Exécution indisponible.'], 500);
+        }
     }
 
     #[Route('', methods: ['PUT'])]
