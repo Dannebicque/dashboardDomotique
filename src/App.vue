@@ -1,3 +1,6 @@
+<script setup lang="ts">
+import KioskController from "./components/KioskController.vue"
+</script>
 <template>
   <div class="app-shell">
     <main class="app-content"><RouterView /></main>
@@ -10,6 +13,7 @@
       <RouterLink to="/scenarios" class="nav-item" :class="{ 'is-active': $route.path === '/automatismes' }" active-class="is-active"><span class="nav-dot" aria-hidden="true">ϟ</span><span>Scénarios</span></RouterLink>
       <RouterLink to="/reglages" class="nav-item" active-class="is-active"><span class="nav-dot">⚙</span><span>Réglages</span></RouterLink>
     </nav>
+    <KioskController />
   </div>
 </template>
 
