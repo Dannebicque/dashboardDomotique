@@ -24,29 +24,33 @@ const activeRoomScene = computed(() => roomScenes.value.find((scene) => scene.st
 
 let hueEvents: ReturnType<typeof realHomeApi.hueEvents> | undefined
 
+let refreshing = false
+let disposed = false
 async function refreshHueState() {
-  const selectedZone = selectedRoomId.value
-  const [loadedRooms, loadedScenes] = await Promise.all([realHomeApi.rooms(), realHomeApi.scenes()])
-  rooms.value = loadedRooms
-  scenes.value = loadedScenes
-  selectedRoomId.value = rooms.value.some((item) => item.id === selectedZone) ? selectedZone : (rooms.value[0]?.id ?? '')
-}
-
-onMounted(async () => {
+  if (disposed || refreshing || sceneLoadingId.value || rooms.value.some(room => room.lights.some(light => light.status === 'updating'))) return
+  refreshing = true
   try {
-    const [loadedRooms, loadedScenes] = await Promise.all([homeService.getRooms(), realHomeApi.scenes()])
-    rooms.value = loadedRooms
-    scenes.value = loadedScenes
-    selectedRoomId.value = rooms.value[0]?.id ?? ''
-    hueEvents = realHomeApi.hueEvents(() => { void refreshHueState() })
-  } catch {
-    error.value = 'Impossible de charger les équipements de la maison.'
+    const [loadedRooms, loadedScenes] = await Promise.allSettled([realHomeApi.rooms(), realHomeApi.scenes()])
+    if (disposed || sceneLoadingId.value || rooms.value.some(room => room.lights.some(light => light.status === 'updating'))) return
+    if (loadedRooms.status === 'fulfilled') {
+      rooms.value = loadedRooms.value
+      selectedRoomId.value = rooms.value.some(item => item.id === selectedRoomId.value) ? selectedRoomId.value : (rooms.value[0]?.id ?? '')
+    }
+    if (loadedScenes.status === 'fulfilled') scenes.value = loadedScenes.value
+    error.value = loadedRooms.status === 'rejected' ? 'Éclairage indisponible : nouvelle tentative automatique.' : loadedScenes.status === 'rejected' ? 'Scènes Hue indisponibles.' : ''
   } finally {
+    refreshing = false
     loading.value = false
   }
+}
+
+onMounted(() => {
+  void refreshHueState()
+  hueEvents = realHomeApi.hueEvents(() => { void refreshHueState() })
 })
 
 onBeforeUnmount(() => {
+  disposed = true
   hueEvents?.close()
 })
 
