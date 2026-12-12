@@ -1,12 +1,17 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { Search, X, Music2, Play, ListPlus } from 'lucide-vue-next'
+import { Search, X, Music2, Play, ListPlus, Library, ChevronDown } from 'lucide-vue-next'
 import SpotifyLibrary from './SpotifyLibrary.vue'
 import { integrationApi, type SpotifySearchResponse } from '../services/homeService'
 
 const props = defineProps<{ configured: boolean; deviceId: string; busy: boolean }>()
 const emit = defineEmits<{ command: [uri: string, queue: boolean] }>()
 const query = ref('')
+const libraryOpen = ref(false)
+function resetSearch() {
+  libraryOpen.value = false
+  query.value = ''
+}
 const historyKey = 'dashboard-spotify-search-history-v1'
 function readHistory(): string[] {
   try {
@@ -42,6 +47,7 @@ watch([query, type, () => props.configured], () => {
   error.value = ''
   loading.value = false
   const q = query.value.trim()
+  if (q) libraryOpen.value = false
   if (!props.configured || q.length < 3) return
   loading.value = true
   timer = window.setTimeout(async () => {
@@ -63,15 +69,18 @@ onBeforeUnmount(() => { generation++; window.clearTimeout(timer) })
     <div class="search-bar">
       <Search :size="22" aria-hidden="true" />
       <input v-model="query" type="search" maxlength="200" placeholder="Titre, artiste, album, playlist…" aria-label="Rechercher sur Spotify" :disabled="!configured">
-      <button v-if="query" class="secondary-button" aria-label="Effacer la recherche" @click="query = ''"><X :size="20" /></button>
+      <button v-if="query" class="secondary-button" aria-label="Effacer la recherche" @click="resetSearch"><X :size="20" /></button>
+      <button v-if="!query.trim()" class="secondary-button library-toggle" :aria-expanded="libraryOpen" @click="libraryOpen = !libraryOpen"><Library :size="20" /><span>Bibliothèque</span><ChevronDown :size="16" :class="{ rotated: libraryOpen }" /></button>
     </div>
     <template v-if="!query.trim()">
+      <div v-if="libraryOpen">
       <div v-if="history.length" class="search-filters">
         <span>Recherches récentes</span>
         <button v-for="term in history" :key="term" class="secondary-button" :disabled="!configured" @click="query = term">{{ term }}</button>
         <button class="secondary-button" @click="clearHistory">Effacer</button>
       </div>
       <SpotifyLibrary :configured="configured" :device-id="deviceId" :busy="busy" @command="(uri, queue) => emit('command', uri, queue)" />
+      </div>
     </template>
     <template v-else>
       <div class="search-filters">
@@ -100,7 +109,9 @@ onBeforeUnmount(() => { generation++; window.clearTimeout(timer) })
 <style scoped>
 .spotify-search { margin-bottom: 16px; }
 .search-bar, .search-filters, .search-result { display: flex; align-items: center; gap: 10px; }
-.search-bar input { flex: 1; min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
+.library-toggle { display: inline-flex; align-items: center; gap: 6px; }
+.rotated { transform: rotate(180deg); }
+.search-bar input { color: var(--text); background: var(--panel-soft); flex: 1; min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
 .search-filters { flex-wrap: wrap; margin: 12px 0; }
 .search-filters [aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 .search-results { max-height: 45vh; overflow-y: auto; }
