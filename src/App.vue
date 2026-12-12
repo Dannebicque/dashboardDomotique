@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ConnectionMonitor from "./components/ConnectionMonitor.vue"
 import KioskController from "./components/KioskController.vue"
 </script>
 <template>
@@ -13,6 +14,7 @@ import KioskController from "./components/KioskController.vue"
       <RouterLink to="/scenarios" class="nav-item" :class="{ 'is-active': $route.path === '/automatismes' }" active-class="is-active"><span class="nav-dot" aria-hidden="true">ϟ</span><span>Scénarios</span></RouterLink>
       <RouterLink to="/reglages" class="nav-item" active-class="is-active"><span class="nav-dot">⚙</span><span>Réglages</span></RouterLink>
     </nav>
+    <ConnectionMonitor />
     <KioskController />
   </div>
 </template>
