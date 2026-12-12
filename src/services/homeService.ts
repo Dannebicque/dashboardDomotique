@@ -40,9 +40,9 @@ interface DashboardApiResponse {
   spotify: { available: boolean; isPlaying?: boolean; device?: { name: string; type: string; volumePercent: number | null } | null; track?: { title: string; artist: string; album: string; coverUrl: string; progressMs: number; durationMs: number } | null }
 }
 
-async function request<T>(path: string, options?: RequestInit): Promise<T> {
+async function request<T>(path: string, options?: RequestInit, timeout = 15000): Promise<T> {
   const controller = new AbortController()
-  const timer = window.setTimeout(() => controller.abort(), 15000)
+  const timer = window.setTimeout(() => controller.abort(), timeout)
   try {
   const response = await fetch(path, { cache: 'no-store', ...options, signal: controller.signal, headers: { 'Content-Type': 'application/json', ...options?.headers } })
   if (!response.ok) {
@@ -230,7 +230,7 @@ export const settingsApi = {
 }
 
 export const scenarioApi = {
-  run: (id: string) => api<{ status: string; completed: number; total: number; error?: string }>('/api/scenarios/' + encodeURIComponent(id) + '/run', { method: 'POST' }),
+  run: (id: string) => request<{ status: string; completed: number; total: number; error?: string }>('/api/scenarios/' + encodeURIComponent(id) + '/run', { method: 'POST' }, 55000),
   list: () => api<{ revision: number; scenarios: import('./scenarios').Scenario[] }>('/api/scenarios'),
   save: (revision: number, scenarios: import('./scenarios').Scenario[]) => api<{ revision: number; scenarios: import('./scenarios').Scenario[] }>('/api/scenarios', { method: 'PUT', body: JSON.stringify({ revision, scenarios }) }),
 }
