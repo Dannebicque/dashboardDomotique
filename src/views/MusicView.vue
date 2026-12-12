@@ -1,18 +1,25 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Airplay, Heart, ListMusic, Pause, Play, Repeat2, Shuffle, SkipBack, SkipForward, Volume2 } from 'lucide-vue-next'
+import { Airplay, Music2, ListMusic, Pause, Play, Repeat2, Shuffle, SkipBack, SkipForward, Volume2 } from 'lucide-vue-next'
 import TopBar from '../components/TopBar.vue'
 import { integrationApi, type SpotifyPlayback, type SpotifyTrackApi } from '../services/homeService'
-import { spotify as fallbackSpotify } from '../data/mock'
+
 
 const playback = ref<SpotifyPlayback | null>(null)
 const queue = ref<Array<{ title: string; artist: string; duration: string }>>([])
 const busy = ref(false)
+const configured = ref(false)
+const error = ref('')
+const queueError = ref(false)
+const deviceError = ref(false)
+const coverFailed = ref(false)
+let refreshing = false
+let disposed = false
+let commandTimer: number | undefined
 const devices = ref<Array<{ id: string; name: string; type: string; is_active: boolean; volume_percent: number | null }>>([])
 const liveProgressMs = ref(0)
 let progressTimer: number | undefined
 let syncTimer: number | undefined
-let expectedPlaying: boolean | null = null
 
 const isPlaying = computed(() => playback.value?.is_playing ?? false)
 const shuffleEnabled = computed(() => Boolean((playback.value as SpotifyPlayback & { shuffle_state?: boolean } | null)?.shuffle_state))
@@ -23,10 +30,11 @@ const current = computed(() => {
     title: item.name,
     artist: item.artists?.map((artist) => artist.name).join(', ') ?? '',
     album: item.album?.name ?? '',
-    coverUrl: item.album?.images?.[0]?.url ?? fallbackSpotify.coverUrl,
+    coverUrl: item.album?.images?.[0]?.url ?? '',
     durationMs: item.duration_ms,
-  } : fallbackSpotify
+  } : { title: 'Aucune lecture', artist: '', album: '', coverUrl: '', durationMs: 0 }
 })
+watch(() => current.value.coverUrl, () => { coverFailed.value = false })
 const volume = computed(() => playback.value?.device?.volume_percent ?? 0)
 const progressMs = computed(() => liveProgressMs.value)
 const progress = computed(() => current.value.durationMs > 0 ? Math.min(100, (progressMs.value / current.value.durationMs) * 100) : 0)
@@ -60,96 +68,92 @@ function mapQueue(items: SpotifyTrackApi[] = []) {
 }
 
 async function refresh() {
-  const [status, queueData, deviceData] = await Promise.all([integrationApi.spotify(), integrationApi.spotifyQueue(), integrationApi.spotifyDevices()])
-  const incoming = status.playback
-  if (incoming) {
-    if (expectedPlaying !== null && incoming.is_playing === expectedPlaying) {
-      expectedPlaying = null
-    }
-    playback.value = expectedPlaying !== null ? { ...incoming, is_playing: expectedPlaying } : incoming
-  } else {
-    playback.value = incoming
-  }
-  queue.value = mapQueue(queueData.queue)
-  devices.value = deviceData.devices ?? []
-}
-
-async function command(action: 'play' | 'pause' | 'next' | 'previous') {
-  if (busy.value) return
-  busy.value = true
-
-  const previousPlayback = playback.value
-  const changesPlayingState = action === 'play' || action === 'pause'
-
-  if (changesPlayingState) {
-    expectedPlaying = action === 'play'
-    if (playback.value) {
-      playback.value = { ...playback.value, is_playing: expectedPlaying }
-    }
-    syncProgressTimer()
-  }
-
+  if (refreshing || disposed) return
+  refreshing = true
   try {
-    await integrationApi.spotifyCommand(action)
-    if (changesPlayingState) {
-      window.setTimeout(async () => {
-        try {
-          const status = await integrationApi.spotify()
-          if (status.playback?.is_playing === expectedPlaying) {
-            playback.value = status.playback
-            expectedPlaying = null
-            syncProgressTimer()
-          }
-        } catch {
-          // Keep the local state until the normal refresh cycle.
-        }
-      }, 2500)
-    } else {
-      window.setTimeout(() => void refresh(), 900)
+    const status = await integrationApi.spotify()
+    if (disposed) return
+    configured.value = status.configured
+    playback.value = status.playback
+    error.value = ''
+    if (!status.configured) {
+      queue.value = []
+      devices.value = []
+      return
     }
-  } catch (error) {
-    expectedPlaying = null
-    playback.value = previousPlayback
-    syncProgressTimer()
-    throw error
+    const [queueData, deviceData] = await Promise.allSettled([integrationApi.spotifyQueue(), integrationApi.spotifyDevices()])
+    if (disposed) return
+    queueError.value = queueData.status === 'rejected'
+    deviceError.value = deviceData.status === 'rejected'
+    queue.value = queueData.status === 'fulfilled' ? mapQueue(queueData.value.queue) : []
+    devices.value = deviceData.status === 'fulfilled' ? deviceData.value.devices ?? [] : []
+  } catch (e) {
+    if (!disposed) {
+      error.value = e instanceof Error ? e.message : 'Spotify indisponible'
+      configured.value = false
+      playback.value = null
+      queue.value = []
+      devices.value = []
+    }
   } finally {
-    busy.value = false
+    refreshing = false
   }
 }
 
-async function toggleShuffle() {
-  await integrationApi.spotifyShuffle(!shuffleEnabled.value)
-  await refresh()
+async function runCommand(action: () => Promise<unknown>) {
+  if (busy.value || !configured.value || disposed) return
+  busy.value = true
+  try {
+    await action()
+    if (!disposed) {
+      commandTimer = window.setTimeout(() => {
+        busy.value = false
+        void refresh()
+      }, 1000)
+    }
+  } catch (e) {
+    busy.value = false
+    error.value = e instanceof Error ? e.message : 'Commande Spotify impossible'
+  }
 }
 
-async function cycleRepeat() {
+function command(action: 'play' | 'pause' | 'next' | 'previous') {
+  return runCommand(() => integrationApi.spotifyCommand(action))
+}
+
+function toggleShuffle() {
+  return runCommand(() => integrationApi.spotifyShuffle(!shuffleEnabled.value))
+}
+
+function cycleRepeat() {
   const next = repeatState.value === 'off' ? 'context' : repeatState.value === 'context' ? 'track' : 'off'
-  await integrationApi.spotifyRepeat(next)
-  await refresh()
+  return runCommand(() => integrationApi.spotifyRepeat(next))
 }
 
-async function changeVolume(event: Event) {
+function changeVolume(event: Event) {
   const value = Number((event.target as HTMLInputElement).value)
-  await integrationApi.spotifyVolume(value)
-  await refresh()
+  return runCommand(() => integrationApi.spotifyVolume(value))
 }
 
-async function changeDevice() {
-  const available = devices.value.filter((device) => device.id)
-  if (available.length < 2) return
-  const activeIndex = available.findIndex((device) => device.is_active)
-  const next = available[(activeIndex + 1) % available.length]
-  await integrationApi.spotifyTransfer(next.id)
-  await new Promise((resolve) => window.setTimeout(resolve, 650))
-  await refresh()
+function changeDevice(event: Event) {
+  const id = (event.target as HTMLSelectElement).value
+  if (id) return runCommand(() => integrationApi.spotifyTransfer(id))
+}
+
+function resume() {
+  if (document.visibilityState === 'visible' && !busy.value) void refresh()
 }
 
 onMounted(() => {
   void refresh()
-  syncTimer = window.setInterval(() => void refresh(), 15000)
+  syncTimer = window.setInterval(resume, 15000)
+  document.addEventListener('visibilitychange', resume)
 })
 
 onBeforeUnmount(() => {
+  disposed = true
+  document.removeEventListener('visibilitychange', resume)
+  if (commandTimer) window.clearTimeout(commandTimer)
   if (progressTimer) window.clearInterval(progressTimer)
   if (syncTimer) window.clearInterval(syncTimer)
 })
@@ -163,39 +167,47 @@ onBeforeUnmount(() => {
       <div class="service-chip">{{ deviceName }}</div>
     </section>
 
+    <p v-if="error" class="settings-error" role="alert">{{ error }}</p>
     <section class="music-layout">
       <article class="panel music-player">
-        <img :src="current.coverUrl" :alt="`Pochette de ${current.album}`" class="music-cover">
+        <img v-if="current.durationMs > 0 && current.coverUrl && !coverFailed" :src="current.coverUrl" :alt="`Pochette de ${current.album}`" class="music-cover" @error="coverFailed = true">
+        <div v-else class="music-cover music-placeholder" role="img" aria-label="Pochette musicale par défaut"><Music2 :size="64" aria-hidden="true" /></div>
         <div class="music-player-body">
-          <div class="card-eyebrow">Lecture en cours</div>
+          <div class="card-eyebrow">{{ isPlaying ? 'Lecture en cours' : playback?.item ? 'Lecture en pause' : 'Aucune lecture' }}</div>
           <h2 class="music-title">{{ current.title }}</h2>
-          <p class="music-artist">{{ current.artist }} · {{ current.album }}</p>
+          <p class="music-artist">{{ [current.artist, current.album].filter(Boolean).join(' · ') }}</p>
           <div class="music-progress"><span :style="{ width: `${progress}%` }"></span></div>
           <div class="music-time"><span>{{ formatTime(progressMs) }}</span><span>{{ formatTime(current.durationMs) }}</span></div>
           <div class="music-controls">
-            <button :aria-pressed="shuffleEnabled" aria-label="Lecture aléatoire" @click="toggleShuffle"><Shuffle :size="20" /></button>
-            <button :disabled="busy" aria-label="Précédent" @click="command('previous')"><SkipBack :size="25" /></button>
-            <button :disabled="busy" class="music-play" :aria-label="isPlaying ? 'Pause' : 'Lecture'" @click="command(isPlaying ? 'pause' : 'play')">
+            <button :disabled="busy || !configured || !playback?.device" :aria-pressed="shuffleEnabled" aria-label="Lecture aléatoire" @click="toggleShuffle"><Shuffle :size="20" /></button>
+            <button :disabled="busy || !configured || !playback?.device" aria-label="Précédent" @click="command('previous')"><SkipBack :size="25" /></button>
+            <button :disabled="busy || !configured || !playback?.device" class="music-play" :aria-label="isPlaying ? 'Pause' : 'Lecture'" @click="command(isPlaying ? 'pause' : 'play')">
               <Pause v-if="isPlaying" :size="28" />
               <Play v-else :size="28" />
             </button>
-            <button :disabled="busy" aria-label="Suivant" @click="command('next')"><SkipForward :size="25" /></button>
+            <button :disabled="busy || !configured || !playback?.device" aria-label="Suivant" @click="command('next')"><SkipForward :size="25" /></button>
             <button :aria-pressed="repeatState !== 'off'" :aria-label="`Répéter : ${repeatState}`" @click="cycleRepeat"><Repeat2 :size="20" /></button>
           </div>
-          <div class="volume-control"><Volume2 :size="20" /><input :value="volume" type="range" min="0" max="100" aria-label="Volume" @change="changeVolume"><span>{{ volume }}%</span></div>
+          <div class="volume-control"><Volume2 :size="20" /><input :disabled="busy || !configured || playback?.device?.volume_percent == null" :value="volume" type="range" min="0" max="100" aria-label="Volume" @change="changeVolume"><span>{{ volume }}%</span></div>
         </div>
       </article>
 
       <aside class="music-side">
         <article class="panel output-card">
           <div class="panel-heading"><div><div class="card-eyebrow">Sortie audio</div><h2>{{ deviceName }}</h2></div><Airplay :size="24" /></div>
-          <p>{{ deviceType }} · Connecté</p>
-          <button class="secondary-button" :disabled="devices.length < 2" @click="changeDevice">Changer d'appareil</button>
+          <p>{{ playback?.device ? deviceType + ' · Connecté' : configured ? 'Aucun appareil actif' : 'Spotify indisponible ou non configuré' }}</p>
+          <p v-if="deviceError">Liste des appareils indisponible</p>
+          <select class="secondary-button" aria-label="Choisir un appareil Spotify" :disabled="busy || !configured || !devices.length" :value="playback?.device?.id ?? ''" @change="changeDevice">
+            <option value="" disabled>Choisir un appareil</option>
+            <option v-for="device in devices" :key="device.id" :value="device.id">{{ device.name }}</option>
+          </select>
         </article>
         <article class="panel queue-card">
           <div class="panel-heading"><div><div class="card-eyebrow">À suivre</div><h2>File d'attente</h2></div><ListMusic :size="24" /></div>
-          <div v-for="item in queue" :key="`${item.title}-${item.artist}`" class="queue-row">
-            <button aria-label="Ajouter aux favoris"><Heart :size="17" /></button>
+          <p v-if="queueError">File d’attente indisponible</p>
+          <p v-else-if="!queue.length">Aucun titre à suivre</p>
+          <div v-for="(item, index) in queue" :key="index" class="queue-row">
+            <span aria-hidden="true">{{ index + 1 }}</span>
             <div><strong>{{ item.title }}</strong><span>{{ item.artist }}</span></div><small>{{ item.duration }}</small>
           </div>
         </article>
@@ -203,3 +215,7 @@ onBeforeUnmount(() => {
     </section>
   </div>
 </template>
+
+<style scoped>
+.music-placeholder { display: grid; place-items: center; aspect-ratio: 1; background: linear-gradient(145deg, #26382c, #14221b); color: #d9efa4; }
+</style>
