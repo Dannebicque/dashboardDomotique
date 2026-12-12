@@ -40,8 +40,11 @@ interface DashboardApiResponse {
   spotify: { available: boolean; isPlaying?: boolean; device?: { name: string; type: string; volumePercent: number | null } | null; track?: { title: string; artist: string; album: string; coverUrl: string; progressMs: number; durationMs: number } | null }
 }
 
-async function api<T>(path: string, options?: RequestInit): Promise<T> {
-  const response = await fetch(path, { cache: 'no-store', ...options, headers: { 'Content-Type': 'application/json', ...options?.headers } })
+async function request<T>(path: string, options?: RequestInit): Promise<T> {
+  const controller = new AbortController()
+  const timer = window.setTimeout(() => controller.abort(), 15000)
+  try {
+  const response = await fetch(path, { cache: 'no-store', ...options, signal: controller.signal, headers: { 'Content-Type': 'application/json', ...options?.headers } })
   if (!response.ok) {
     const body = await response.text()
     let detail = ''
@@ -58,7 +61,21 @@ async function api<T>(path: string, options?: RequestInit): Promise<T> {
   if (!(response.headers.get('content-type') ?? '').includes('json')) {
     throw new Error(`Réponse API inattendue (${path})`)
   }
-  return response.json() as Promise<T>
+  return await response.json() as T
+  } catch (error) {
+    if (controller.signal.aborted) throw new Error(`Délai de réponse dépassé (${path})`)
+    throw error
+  } finally { window.clearTimeout(timer) }
+}
+
+const pendingReads = new Map<string, Promise<unknown>>()
+function api<T>(path: string, options?: RequestInit): Promise<T> {
+  if (options) return request<T>(path, options)
+  const pending = pendingReads.get(path)
+  if (pending) return pending as Promise<T>
+  const promise = request<T>(path).finally(() => pendingReads.delete(path))
+  pendingReads.set(path, promise)
+  return promise
 }
 
 function mapDashboard(raw: DashboardApiResponse): DashboardData {
