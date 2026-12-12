@@ -57,6 +57,12 @@ final readonly class HueController
         }
     }
 
+    #[Route('/groups', methods: ['GET'])]
+    public function groups(\App\Infrastructure\Hue\HueRoomProvider $rooms): JsonResponse
+    {
+        return new JsonResponse(array_map(static fn (array $room): array => ['id' => $room['id'], 'name' => $room['name']], $rooms->all()));
+    }
+
     #[Route('/events', methods: ['GET'])]
     public function events(): StreamedResponse
     {
