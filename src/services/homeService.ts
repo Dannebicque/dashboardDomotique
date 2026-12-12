@@ -235,3 +235,11 @@ export const scenarioApi = {
   list: () => api<{ revision: number; scenarios: import('./scenarios').Scenario[] }>('/api/scenarios'),
   save: (revision: number, scenarios: import('./scenarios').Scenario[]) => api<{ revision: number; scenarios: import('./scenarios').Scenario[] }>('/api/scenarios', { method: 'PUT', body: JSON.stringify({ revision, scenarios }) }),
 }
+
+export interface AutomationRule { id: string; scenarioId: string; enabled: boolean; time: string; days: number[] }
+export interface AutomationHistory { ruleId: string; scenarioId: string; at: string; result: { status: string; completed?: number; total?: number; error?: string } }
+export const automationApi = {
+  list: () => api<{revision: number; rules: AutomationRule[]}>('/api/automations'),
+  save: (revision: number, rules: AutomationRule[]) => api<{revision: number; rules: AutomationRule[]}>('/api/automations', {method:'PUT',body:JSON.stringify({revision,rules})}),
+  history: () => api<AutomationHistory[]>('/api/automations/history'),
+}
