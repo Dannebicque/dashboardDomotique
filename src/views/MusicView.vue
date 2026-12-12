@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Airplay, Music2, ListMusic, Pause, Play, Repeat2, Shuffle, SkipBack, SkipForward, Volume2 } from 'lucide-vue-next'
 import TopBar from '../components/TopBar.vue'
+import SpotifySearch from '../components/SpotifySearch.vue'
 import { integrationApi, type SpotifyPlayback, type SpotifyTrackApi } from '../services/homeService'
 
 
@@ -121,6 +122,12 @@ function command(action: 'play' | 'pause' | 'next' | 'previous') {
   return runCommand(() => integrationApi.spotifyCommand(action))
 }
 
+function searchCommand(uri: string, queue: boolean) {
+  const deviceId = playback.value?.device?.id || devices.value.find(device => device.is_active)?.id
+  if (!deviceId) return
+  return runCommand(() => queue ? integrationApi.spotifyEnqueue(uri, deviceId) : integrationApi.spotifyPlayUri(uri, deviceId))
+}
+
 function toggleShuffle() {
   return runCommand(() => integrationApi.spotifyShuffle(!shuffleEnabled.value))
 }
@@ -168,6 +175,7 @@ onBeforeUnmount(() => {
     </section>
 
     <p v-if="error" class="settings-error" role="alert">{{ error }}</p>
+    <SpotifySearch :configured="configured" :device-id="playback?.device?.id || devices.find(device => device.is_active)?.id || ''" :busy="busy" @command="searchCommand" />
     <section class="music-layout">
       <article class="panel music-player">
         <img v-if="current.durationMs > 0 && current.coverUrl && !coverFailed" :src="current.coverUrl" :alt="`Pochette de ${current.album}`" class="music-cover" @error="coverFailed = true">
