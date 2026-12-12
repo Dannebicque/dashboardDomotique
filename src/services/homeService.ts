@@ -243,3 +243,6 @@ export const automationApi = {
   save: (revision: number, rules: AutomationRule[]) => api<{revision: number; rules: AutomationRule[]}>('/api/automations', {method:'PUT',body:JSON.stringify({revision,rules})}),
   history: () => api<AutomationHistory[]>('/api/automations/history'),
 }
+
+export interface ClimateHistoryPoint { id: string; name: string; at: number; values: Record<string, number> }
+export const climateHistoryApi = { list: (hours: 24 | 168 | 720) => api<ClimateHistoryPoint[]>('/api/climate/history?hours=' + hours) }
