@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { CloudRain, Droplets, House, Lightbulb, Wind } from 'lucide-vue-next'
+import { displayPreferences } from '../services/displayPreferences'
 import SpotifyCard from '../components/SpotifyCard.vue'
 import TopBar from '../components/TopBar.vue'
 import { homeService, realHomeApi, type ClimateSensor, type DashboardData } from '../services/homeService'
@@ -75,8 +76,8 @@ onBeforeUnmount(() => {
       <div class="hero-summary"><House :size="22" /><span>{{ error || (!hueAvailable ? 'Éclairage indisponible' : 'Maison connectée') }}</span></div>
     </section>
 
-    <section class="home-overview">
-      <article class="panel weather-card">
+    <section class="home-overview" :class="{ 'weather-hidden': !displayPreferences.showWeather }">
+      <article v-if="displayPreferences.showWeather" class="panel weather-card">
         <div class="panel-heading">
           <div><div class="card-eyebrow">Prévisions</div><h2>Météo</h2></div>
           <CloudRain :size="26" />
