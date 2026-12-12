@@ -193,7 +193,13 @@ export interface SpotifySearchItem {
 }
 export type SpotifySearchResponse = Partial<Record<'tracks' | 'artists' | 'albums' | 'playlists', { items: Array<SpotifySearchItem | null> }>>
 
+export type SpotifyLibraryKind = 'playlists' | 'favorites' | 'recent'
+export interface SpotifyLibraryResponse {
+  items?: Array<SpotifySearchItem | { track?: SpotifySearchItem | null } | null>
+}
+
 export const integrationApi = {
+  spotifyLibrary: (kind: SpotifyLibraryKind) => api<SpotifyLibraryResponse>('/api/integrations/spotify/library/' + kind),
   spotifySearch: (q: string, type: string) => api<SpotifySearchResponse>('/api/integrations/spotify/search?' + new URLSearchParams({ q, type })),
   spotifyPlayUri: (uri: string, deviceId: string) => api<void>('/api/integrations/spotify/play', { method: 'PUT', body: JSON.stringify({ uri, deviceId }) }),
   spotifyEnqueue: (uri: string, deviceId: string) => api<void>('/api/integrations/spotify/queue', { method: 'POST', body: JSON.stringify({ uri, deviceId }) }),
