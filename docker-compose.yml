@@ -37,6 +37,19 @@ services:
       - dashboard
     command: ["sh", "-c", "while true; do php bin/console app:climate:collect; sleep 300; done"]
 
+  hue-events:
+    image: node:22-alpine
+    restart: unless-stopped
+    user: "82:82"
+    env_file:
+      - api/.env.local
+    volumes:
+      - integrations:/integrations:ro
+      - ./docker/hue-events/server.mjs:/app/server.mjs:ro
+    command: ["node", "/app/server.mjs"]
+    networks:
+      - dashboard
+
   web:
     build:
       context: .
@@ -44,6 +57,7 @@ services:
     restart: unless-stopped
     depends_on:
       - php
+      - hue-events
     ports:
       - "${DASHBOARD_PORT:-8080}:80"
     networks:
