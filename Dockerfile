@@ -3,7 +3,7 @@
 FROM node:22-alpine AS frontend
 WORKDIR /app
 COPY package*.json ./
-RUN npm install
+RUN npm ci
 COPY index.html tsconfig*.json vite.config.ts ./
 COPY public ./public
 COPY src ./src
