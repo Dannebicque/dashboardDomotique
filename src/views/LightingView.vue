@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { Lightbulb } from 'lucide-vue-next'
 import TopBar from '../components/TopBar.vue'
-import { homeService, realHomeApi } from '../services/homeService'
+import { realHomeApi } from '../services/homeService'
 import type { HueScene } from '../services/homeService'
 import type { Light, Room } from '../types/home'
 
@@ -22,31 +22,35 @@ const roomScenes = computed(() => {
 })
 const activeRoomScene = computed(() => roomScenes.value.find((scene) => scene.status !== 'inactive') ?? roomScenes.value.find((scene) => scene.id === lastRecalledSceneId.value) ?? null)
 
-let hueEvents: EventSource | undefined
+let hueEvents: ReturnType<typeof realHomeApi.hueEvents> | undefined
 
+let refreshing = false
+let disposed = false
 async function refreshHueState() {
-  const selectedZone = selectedRoomId.value
-  const [loadedRooms, loadedScenes] = await Promise.all([realHomeApi.rooms(), realHomeApi.scenes()])
-  rooms.value = loadedRooms
-  scenes.value = loadedScenes
-  selectedRoomId.value = rooms.value.some((item) => item.id === selectedZone) ? selectedZone : (rooms.value[0]?.id ?? '')
-}
-
-onMounted(async () => {
+  if (disposed || refreshing || sceneLoadingId.value || rooms.value.some(room => room.lights.some(light => light.status === 'updating'))) return
+  refreshing = true
   try {
-    const [loadedRooms, loadedScenes] = await Promise.all([homeService.getRooms(), realHomeApi.scenes()])
-    rooms.value = loadedRooms
-    scenes.value = loadedScenes
-    selectedRoomId.value = rooms.value[0]?.id ?? ''
-    hueEvents = realHomeApi.hueEvents(() => { void refreshHueState() })
-  } catch {
-    error.value = 'Impossible de charger les équipements de la maison.'
+    const [loadedRooms, loadedScenes] = await Promise.allSettled([realHomeApi.rooms(), realHomeApi.scenes()])
+    if (disposed || sceneLoadingId.value || rooms.value.some(room => room.lights.some(light => light.status === 'updating'))) return
+    if (loadedRooms.status === 'fulfilled') {
+      rooms.value = loadedRooms.value
+      selectedRoomId.value = rooms.value.some(item => item.id === selectedRoomId.value) ? selectedRoomId.value : (rooms.value[0]?.id ?? '')
+    }
+    if (loadedScenes.status === 'fulfilled') scenes.value = loadedScenes.value
+    error.value = loadedRooms.status === 'rejected' ? 'Éclairage indisponible : nouvelle tentative automatique.' : loadedScenes.status === 'rejected' ? 'Scènes Hue indisponibles.' : ''
   } finally {
+    refreshing = false
     loading.value = false
   }
+}
+
+onMounted(() => {
+  void refreshHueState()
+  hueEvents = realHomeApi.hueEvents(() => { void refreshHueState() })
 })
 
 onBeforeUnmount(() => {
+  disposed = true
   hueEvents?.close()
 })
 
@@ -79,8 +83,10 @@ async function updateLight(light: Light, payload: LightUpdate) {
 }
 
 async function turnAllLightsOff() {
-  const active = rooms.value.flatMap((item) => item.lights).filter((light) => light.on && light.status !== 'offline')
-  await Promise.all(active.map((light) => updateLight(light, { on: false })))
+  const active = rooms.value.flatMap((item) => item.lights).filter((light) => light.on && light.status !== 'offline' && light.status !== 'updating')
+  for (let index = 0; index < active.length; index += 2) {
+    await Promise.all(active.slice(index, index + 2).map(light => updateLight(light, { on: false })))
+  }
 }
 
 function toggleLight(light: Light) {
@@ -148,6 +154,10 @@ async function recallScene(scene: HueScene) {
       </div>
     </section>
 
+    <div v-if="rooms.length && !loading" class="section-title">
+      <span>{{ totalLightsOn }} lumière(s) allumée(s) dans la maison</span>
+      <button type="button" class="secondary-button" :disabled="!totalLightsOn" @click="turnAllLightsOff">Tout éteindre</button>
+    </div>
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-if="loading">Chargement des équipements…</p>
 

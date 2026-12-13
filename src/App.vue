@@ -1,3 +1,7 @@
+<script setup lang="ts">
+import ConnectionMonitor from "./components/ConnectionMonitor.vue"
+import KioskController from "./components/KioskController.vue"
+</script>
 <template>
   <div class="app-shell">
     <main class="app-content"><RouterView /></main>
@@ -7,24 +11,29 @@
       <RouterLink to="/volets" class="nav-item" active-class="is-active"><span class="nav-dot">▤</span><span>Volets</span></RouterLink>
       <RouterLink to="/musique" class="nav-item" active-class="is-active"><span class="nav-dot">♫</span><span>Musique</span></RouterLink>
       <RouterLink to="/climat" class="nav-item" active-class="is-active"><span class="nav-dot">◌</span><span>Climat</span></RouterLink>
+      <RouterLink to="/scenarios" class="nav-item" :class="{ 'is-active': $route.path === '/automatismes' }" active-class="is-active"><span class="nav-dot" aria-hidden="true">ϟ</span><span>Scénarios</span></RouterLink>
       <RouterLink to="/reglages" class="nav-item" active-class="is-active"><span class="nav-dot">⚙</span><span>Réglages</span></RouterLink>
     </nav>
+    <ConnectionMonitor />
+    <KioskController />
   </div>
 </template>
 
 
 <style scoped>
 .bottom-nav {
-  width: min(94vw, 760px);
+  width: min(94vw, 850px);
   max-width: none;
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   flex-wrap: nowrap;
 }
 
 .nav-item {
   min-width: 0;
-  white-space: nowrap;
+  white-space: normal;
+  text-align: center;
+  min-height: 48px;
 }
 
 @media (max-width: 760px) {

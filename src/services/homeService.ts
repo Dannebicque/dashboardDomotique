@@ -1,11 +1,10 @@
-import { indoor, outdoor, rooms, spotify, upstairs, weather } from '../data/mock'
 import type { Room, SensorSnapshot, SpotifySnapshot, WeatherSnapshot } from '../types/home'
 
 export interface DashboardData {
-  indoor: SensorSnapshot
-  outdoor: SensorSnapshot
-  upstairs: SensorSnapshot
-  weather: WeatherSnapshot
+  indoor: SensorSnapshot | null
+  outdoor: SensorSnapshot | null
+  upstairs: SensorSnapshot | null
+  weather: WeatherSnapshot | null
   spotify: SpotifySnapshot
   rooms: Room[]
 }
@@ -41,11 +40,42 @@ interface DashboardApiResponse {
   spotify: { available: boolean; isPlaying?: boolean; device?: { name: string; type: string; volumePercent: number | null } | null; track?: { title: string; artist: string; album: string; coverUrl: string; progressMs: number; durationMs: number } | null }
 }
 
-async function api<T>(path: string, options?: RequestInit): Promise<T> {
-  const response = await fetch(path, { ...options, headers: { 'Content-Type': 'application/json', ...options?.headers } })
-  if (!response.ok) throw new Error(`API ${response.status}: ${await response.text()}`)
+async function request<T>(path: string, options?: RequestInit, timeout = 15000): Promise<T> {
+  const controller = new AbortController()
+  const timer = window.setTimeout(() => controller.abort(), timeout)
+  try {
+  const response = await fetch(path, { cache: 'no-store', ...options, signal: controller.signal, headers: { 'Content-Type': 'application/json', ...options?.headers } })
+  if (!response.ok) {
+    const body = await response.text()
+    let detail = ''
+    if ((response.headers.get('content-type') ?? '').includes('json')) {
+      try {
+        const data = JSON.parse(body)
+        const message = data.detail ?? data.message ?? data.error
+        if (typeof message === 'string') detail = message.slice(0, 250)
+      } catch { /* use status only */ }
+    }
+    throw new Error(`API ${response.status} (${path})${detail ? ': ' + detail : ''}`)
+  }
   if (response.status === 204) return undefined as T
-  return response.json() as Promise<T>
+  if (!(response.headers.get('content-type') ?? '').includes('json')) {
+    throw new Error(`Réponse API inattendue (${path})`)
+  }
+  return await response.json() as T
+  } catch (error) {
+    if (controller.signal.aborted) throw new Error(`Délai de réponse dépassé (${path})`)
+    throw error
+  } finally { window.clearTimeout(timer) }
+}
+
+const pendingReads = new Map<string, Promise<unknown>>()
+function api<T>(path: string, options?: RequestInit): Promise<T> {
+  if (options) return request<T>(path, options)
+  const pending = pendingReads.get(path)
+  if (pending) return pending as Promise<T>
+  const promise = request<T>(path).finally(() => pendingReads.delete(path))
+  pendingReads.set(path, promise)
+  return promise
 }
 
 function mapDashboard(raw: DashboardApiResponse): DashboardData {
@@ -55,29 +85,32 @@ function mapDashboard(raw: DashboardApiResponse): DashboardData {
   const floorSensor = indoorSensors.find((sensor) => sensor.name.toLowerCase().includes('etage') || sensor.name.toLowerCase().includes('étage')) ?? indoorSensors.find((sensor) => sensor.id !== mainIndoor?.id)
 
   return {
-    indoor: mainIndoor ? { room: mainIndoor.name, temperature: mainIndoor.temperature, humidity: mainIndoor.humidity ?? indoor.humidity, co2: mainIndoor.co2 ?? undefined, pressure: mainIndoor.pressure ?? undefined, status: 'good' } : structuredClone(indoor),
-    upstairs: floorSensor ? { room: floorSensor.name, temperature: floorSensor.temperature, humidity: floorSensor.humidity ?? upstairs.humidity, status: 'good' } : structuredClone(upstairs),
-    outdoor: outdoorSensor ? { room: outdoorSensor.name, temperature: outdoorSensor.temperature, humidity: outdoorSensor.humidity ?? outdoor.humidity, status: 'good' } : structuredClone(outdoor),
+    indoor: mainIndoor ? { room: mainIndoor.name, temperature: mainIndoor.temperature!, humidity: mainIndoor.humidity ?? NaN, co2: mainIndoor.co2 ?? undefined, pressure: mainIndoor.pressure ?? undefined, status: 'good' } : null,
+    upstairs: floorSensor ? { room: floorSensor.name, temperature: floorSensor.temperature!, humidity: floorSensor.humidity ?? NaN, status: 'good' } : null,
+    outdoor: outdoorSensor ? { room: outdoorSensor.name, temperature: outdoorSensor.temperature!, humidity: outdoorSensor.humidity ?? NaN, status: 'good' } : null,
     weather: raw.weather.available ? {
-      temperature: raw.weather.temperature ?? weather.temperature,
-      apparentTemperature: raw.weather.apparentTemperature ?? weather.apparentTemperature,
+      temperature: raw.weather.temperature ?? NaN,
+      apparentTemperature: raw.weather.apparentTemperature ?? NaN,
       label: 'Prévisions locales',
-      min: raw.weather.min ?? weather.min,
-      max: raw.weather.max ?? weather.max,
-      rainProbability: raw.weather.rainProbability ?? weather.rainProbability,
+      min: raw.weather.min ?? NaN,
+      max: raw.weather.max ?? NaN,
+      rainProbability: raw.weather.rainProbability ?? NaN,
       hourly: (raw.weather.hourly ?? []).map((hour) => ({ time: hour.time, temperature: hour.temperature, condition: hour.rainProbability > 50 ? 'rain' : 'cloudy' as const })),
-    } : structuredClone(weather),
+    } : null,
     spotify: raw.spotify.available && raw.spotify.track
       ? { connected: true, isPlaying: raw.spotify.isPlaying ?? false, deviceName: raw.spotify.device?.name, deviceType: raw.spotify.device?.type, volumePercent: raw.spotify.device?.volumePercent, ...raw.spotify.track }
-      : { ...structuredClone(spotify), connected: raw.spotify.available, isPlaying: false },
-    rooms: structuredClone(rooms),
+      : { title: 'Aucune lecture', artist: '', album: '', coverUrl: '', progressMs: 0, durationMs: 0, connected: raw.spotify.available, isPlaying: false },
+    rooms: [],
   }
 }
 
 export const homeService = {
   async getDashboard(): Promise<DashboardData> {
-    try { return mapDashboard(await api<DashboardApiResponse>('/api/dashboard')) }
-    catch { return structuredClone({ indoor, outdoor, upstairs, weather, spotify, rooms }) }
+    return mapDashboard(await api<DashboardApiResponse>('/api/dashboard'))
+  },
+  async getOverview() {
+    const raw = await api<DashboardApiResponse>('/api/dashboard')
+    return { dashboard: mapDashboard(raw), climate: raw.sensors.items ?? [] }
   },
   async getClimate(): Promise<{ available: boolean; items: ClimateSensor[] }> {
     try {
@@ -88,8 +121,7 @@ export const homeService = {
     }
   },
   async getRooms(): Promise<Room[]> {
-    try { return await api<Room[]>('/api/rooms') }
-    catch { return structuredClone(rooms) }
+    return api<Room[]>('/api/rooms')
   },
 }
 
@@ -114,15 +146,36 @@ export interface HueScene {
 }
 
 export const realHomeApi = {
+  groups: () => api<Array<{id: string; name: string}>>('/api/integrations/hue/groups'),
   lights: () => api<ApiLight[]>('/api/lights'),
   rooms: () => api<Room[]>('/api/rooms'),
   hueEvents: (onChange: () => void) => {
-    const source = new EventSource('/api/integrations/hue/events')
-    source.onmessage = () => onChange()
-    source.onerror = () => {
-      console.warn('[Hue] Event stream disconnected; EventSource will retry automatically.')
+    let connected = false
+    let debounce: number | undefined
+    let lastStatus = 0
+    const refresh = () => {
+      if (document.visibilityState !== 'visible') return
+      if (debounce !== undefined) return
+      debounce = window.setTimeout(() => { debounce = undefined; onChange() }, 350)
     }
-    return source
+    // Vite development keeps polling; only production Nginx routes to the relay.
+    const source = !import.meta.env.DEV && typeof EventSource !== 'undefined' ? new EventSource('/api/integrations/hue/events') : null
+    source?.addEventListener('change', refresh)
+    source?.addEventListener('status', (event) => {
+      try {
+        const next = JSON.parse((event as MessageEvent).data).connected === true
+        if (next && !connected) refresh()
+        connected = next
+        lastStatus = Date.now()
+      } catch { connected = false }
+    })
+    if (source) source.onerror = () => { connected = false }
+    const timer = window.setInterval(() => {
+      if (!connected || Date.now()-lastStatus > 35000) refresh()
+    }, 5000)
+    const reconcile = window.setInterval(refresh, 60000)
+    document.addEventListener('visibilitychange', refresh)
+    return { close: () => { source?.close(); window.clearInterval(timer); window.clearInterval(reconcile); if (debounce !== undefined) window.clearTimeout(debounce); document.removeEventListener('visibilitychange',refresh) } }
   },
   scenes: () => api<HueScene[]>('/api/integrations/hue/scenes'),
   recallScene: (id: string) => api<void>(`/api/integrations/hue/scenes/${id}/recall`, { method: 'POST' }),
@@ -152,11 +205,32 @@ export interface SpotifyQueue {
   queue?: SpotifyTrackApi[]
 }
 
+export interface SpotifySearchItem {
+  uri: string
+  name: string
+  artists?: Array<{ name: string }>
+  album?: { images?: Array<{ url: string }> }
+  images?: Array<{ url: string }>
+  owner?: { display_name?: string }
+}
+export type SpotifySearchResponse = Partial<Record<'tracks' | 'artists' | 'albums' | 'playlists', { items: Array<SpotifySearchItem | null> }>>
+
+export type SpotifyLibraryKind = 'playlists' | 'favorites' | 'recent'
+export interface SpotifyLibraryResponse {
+  items?: Array<SpotifySearchItem | { track?: SpotifySearchItem | null } | null>
+}
+
 export const integrationApi = {
+  spotifyLibrary: (kind: SpotifyLibraryKind) => api<SpotifyLibraryResponse>('/api/integrations/spotify/library/' + kind),
+  spotifySearch: (q: string, type: string) => api<SpotifySearchResponse>('/api/integrations/spotify/search?' + new URLSearchParams({ q, type })),
+  spotifyPlayUri: (uri: string, deviceId: string) => api<void>('/api/integrations/spotify/play', { method: 'PUT', body: JSON.stringify({ uri, deviceId }) }),
+  spotifyEnqueue: (uri: string, deviceId: string) => api<void>('/api/integrations/spotify/queue', { method: 'POST', body: JSON.stringify({ uri, deviceId }) }),
   weather: () => api<Record<string, unknown>>('/api/weather'),
   spotify: () => api<{ configured: boolean; playback: SpotifyPlayback | null }>('/api/integrations/spotify'),
   spotifyQueue: () => api<SpotifyQueue>('/api/integrations/spotify/queue'),
   spotifyCommand: (command: 'play' | 'pause' | 'next' | 'previous') => api<void>(`/api/integrations/spotify/player/${command}`, { method: 'POST' }),
+  spotifyPreferred: () => api<{deviceId:string|null}>('/api/integrations/spotify/preferred-device'),
+  spotifySavePreferred: (deviceId:string) => api<{deviceId:string|null}>('/api/integrations/spotify/preferred-device',{method:'PUT',body:JSON.stringify({deviceId})}),
   spotifyDevices: () => api<{ devices: Array<{ id: string; name: string; type: string; is_active: boolean; volume_percent: number | null }> }>('/api/integrations/spotify/devices'),
   spotifyVolume: (volume: number) => api<void>('/api/integrations/spotify/volume', { method: 'PUT', body: JSON.stringify({ volume }) }),
   spotifyShuffle: (enabled: boolean) => api<void>('/api/integrations/spotify/shuffle', { method: 'PUT', body: JSON.stringify({ enabled }) }),
@@ -178,3 +252,20 @@ export const settingsApi = {
   configureTahoma: (token: string) => api<{ configured: boolean }>('/api/integrations/tahoma', { method: 'PUT', body: JSON.stringify({ token }) }),
   disconnectTahoma: () => api<void>('/api/integrations/tahoma', { method: 'DELETE' }),
 }
+
+export const scenarioApi = {
+  run: (id: string) => request<{ status: string; completed: number; total: number; error?: string }>('/api/scenarios/' + encodeURIComponent(id) + '/run', { method: 'POST' }, 55000),
+  list: () => api<{ revision: number; scenarios: import('./scenarios').Scenario[] }>('/api/scenarios'),
+  save: (revision: number, scenarios: import('./scenarios').Scenario[]) => api<{ revision: number; scenarios: import('./scenarios').Scenario[] }>('/api/scenarios', { method: 'PUT', body: JSON.stringify({ revision, scenarios }) }),
+}
+
+export interface AutomationRule { id: string; scenarioId: string; enabled: boolean; time: string; days: number[]; trigger?: 'time' | 'sunrise' | 'sunset' | 'climate'; offset?: number; condition?: {sensorId:string; metric:string; direction:'above'|'below'; threshold:number; hysteresis:number; cooldown:number} }
+export interface AutomationHistory { ruleId: string; scenarioId: string; at: string; result: { status: string; completed?: number; total?: number; error?: string } }
+export const automationApi = {
+  list: () => api<{revision: number; rules: AutomationRule[]}>('/api/automations'),
+  save: (revision: number, rules: AutomationRule[]) => api<{revision: number; rules: AutomationRule[]}>('/api/automations', {method:'PUT',body:JSON.stringify({revision,rules})}),
+  history: () => api<AutomationHistory[]>('/api/automations/history'),
+}
+
+export interface ClimateHistoryPoint { id: string; name: string; at: number; values: Record<string, number> }
+export const climateHistoryApi = { list: (hours: 24 | 168 | 720) => api<ClimateHistoryPoint[]>('/api/climate/history?hours=' + hours) }

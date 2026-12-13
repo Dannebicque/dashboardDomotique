@@ -36,7 +36,7 @@ final readonly class SpotifyController
             'client_id' => $this->clientId,
             'response_type' => 'code',
             'redirect_uri' => $this->redirectUri,
-            'scope' => 'user-read-playback-state user-modify-playback-state',
+            'scope' => 'user-read-playback-state user-modify-playback-state playlist-read-private playlist-read-collaborative user-library-read user-read-recently-played',
             'state' => $state,
         ]);
         return new RedirectResponse('https://accounts.spotify.com/authorize?'.$query);
@@ -45,7 +45,8 @@ final readonly class SpotifyController
     #[Route('/callback', methods: ['GET'])]
     public function callback(Request $request): JsonResponse|RedirectResponse
     {
-        if (!hash_equals((string) $request->getSession()->remove('spotify_oauth_state'), (string) $request->query->get('state'))) {
+        $expected = $request->getSession()->remove('spotify_oauth_state');
+        if (!is_string($expected) || $expected === '' || !hash_equals($expected, $request->query->getString('state')) || $request->query->getString('code') === '') {
             return new JsonResponse(['error' => 'Invalid OAuth state.'], 400);
         }
         $this->spotify->exchangeCode((string) $request->query->get('code'), $this->redirectUri);
@@ -59,6 +60,51 @@ final readonly class SpotifyController
         return new JsonResponse(null, 204);
     }
 
+    #[Route('/library/{kind}', requirements: ['kind' => 'playlists|favorites|recent'], methods: ['GET'])]
+    public function library(string $kind): JsonResponse
+    {
+        try {
+            return new JsonResponse($this->spotify->library($kind));
+        } catch (\RuntimeException $e) {
+            return new JsonResponse(['error' => 'Bibliothèque Spotify indisponible. Vérifiez les autorisations dans Réglages.'], 502);
+        }
+    }
+
+    #[Route('/search', methods: ['GET'])]
+    public function search(Request $request): JsonResponse
+    {
+        $query = trim($request->query->getString('q'));
+        $type = $request->query->getString('type', 'track,artist,album,playlist');
+        if (strlen($query) < 3 || strlen($query) > 200 || !in_array($type, ['track,artist,album,playlist', 'playlist,album', 'track', 'artist', 'album', 'playlist'], true)) {
+            return new JsonResponse(['error' => 'Recherche invalide.'], 400);
+        }
+        try {
+            return new JsonResponse($this->spotify->search($query, $type));
+        } catch (\RuntimeException $e) {
+            return new JsonResponse(['error' => 'Recherche Spotify indisponible.'], 502);
+        }
+    }
+
+    #[Route('/play', methods: ['PUT'])]
+    #[Route('/queue', methods: ['POST'])]
+    public function playUri(Request $request): JsonResponse
+    {
+        $data = $request->toArray();
+        $uri = $data['uri'] ?? '';
+        $device = $data['deviceId'] ?? '';
+        $queue = $request->isMethod('POST');
+        if (!is_string($uri) || !preg_match('/^spotify:(track|album|artist|playlist):[a-zA-Z0-9]+$/D', $uri) || !is_string($device) || $device === '' || ($queue && !str_starts_with($uri, 'spotify:track:'))) {
+            return new JsonResponse(['error' => 'Contenu ou appareil invalide.'], 400);
+        }
+        try {
+            if ($queue) $this->spotify->enqueue($uri, $device);
+            else $this->spotify->playUri($uri, $device);
+            return new JsonResponse(null, 204);
+        } catch (\RuntimeException $e) {
+            return new JsonResponse(['error' => 'Commande Spotify refusée ou appareil indisponible.'], 502);
+        }
+    }
+
     #[Route('/player', methods: ['GET'])]
     public function player(): JsonResponse
     {
@@ -69,6 +115,18 @@ final readonly class SpotifyController
     public function queue(): JsonResponse
     {
         return new JsonResponse($this->spotify->queue());
+    }
+
+    #[Route('/preferred-device', methods: ['GET','PUT'])]
+    public function preferredDevice(Request $request): JsonResponse
+    {
+        if ($request->isMethod('PUT')) {
+            $id=$request->toArray()['deviceId']??null;
+            if (!is_string($id) || strlen($id)>256) return new JsonResponse(['error'=>'Appareil invalide'],422);
+            try { $this->spotify->savePreferredDevice($id); }
+            catch (\Throwable) { return new JsonResponse(['error'=>'Appareil Spotify indisponible'],409); }
+        }
+        return new JsonResponse(['deviceId'=>$this->spotify->preferredDevice()]);
     }
 
     #[Route('/devices', methods: ['GET'])]

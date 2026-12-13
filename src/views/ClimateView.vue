@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { Activity, Battery, CloudRain, CloudSun, Droplets, Gauge, Thermometer, Volume2, Wind } from 'lucide-vue-next'
+import ClimateHistory from '../components/ClimateHistory.vue'
 import TopBar from '../components/TopBar.vue'
 import { homeService, type ClimateSensor } from '../services/homeService'
 
+const selected = ref<ClimateSensor | null>(null)
 const sensors = ref<ClimateSensor[]>([])
 const available = ref(false)
 const ordered = computed(() => [...sensors.value].sort((a, b) => {
@@ -64,6 +66,7 @@ onBeforeUnmount(() => {
       <div class="hero-summary"><CloudSun :size="22" /><span>{{ available ? 'Capteurs connectés' : 'Données indisponibles' }}</span></div>
     </section>
 
+    <ClimateHistory v-if="selected" :sensor-id="selected.id" :sensor-name="selected.name" @close="selected=null" />
     <section class="climate-grid">
       <article v-for="sensor in ordered" :key="sensor.id" class="panel climate-card" :class="{ 'climate-card--offline': !sensor.reachable }">
         <div class="panel-heading">
@@ -102,6 +105,7 @@ onBeforeUnmount(() => {
           </div>
         </template>
 
+        <button class="secondary-button" @click="selected=sensor">Historique</button>
         <div class="climate-footer">
           <span>{{ updatedAt(sensor.lastSeen) }}</span>
           <span v-if="sensor.batteryPercent !== null" class="climate-battery" :class="{ low: sensor.batteryPercent < 20 }"><Battery :size="13" /> {{ sensor.batteryPercent }} %</span>

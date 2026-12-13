@@ -1,5 +1,7 @@
 services:
   php:
+    environment:
+      APP_VERSION: ${APP_VERSION:-unknown}
     build:
       context: .
       target: api
@@ -11,6 +13,45 @@ services:
     networks:
       - dashboard
 
+  scheduler:
+    build:
+      context: .
+      target: api
+    restart: unless-stopped
+    env_file:
+      - api/.env.local
+    volumes:
+      - integrations:/var/www/api/var/integrations
+    networks:
+      - dashboard
+    command: ["sh", "-c", "while true; do php bin/console app:automation:tick; result=$?; printf '%s %s\\n' \"$(date +%s)\" \"$result\" > var/integrations/.scheduler-health.tmp && mv var/integrations/.scheduler-health.tmp var/integrations/scheduler-health; sleep 10; done"]
+
+  climate:
+    build:
+      context: .
+      target: api
+    restart: unless-stopped
+    env_file:
+      - api/.env.local
+    volumes:
+      - integrations:/var/www/api/var/integrations
+    networks:
+      - dashboard
+    command: ["sh", "-c", "while true; do php bin/console app:climate:collect; result=$?; printf '%s %s\\n' \"$(date +%s)\" \"$result\" > var/integrations/.climate-health.tmp && mv var/integrations/.climate-health.tmp var/integrations/climate-health; sleep 300; done"]
+
+  hue-events:
+    image: node:22-alpine
+    restart: unless-stopped
+    user: "82:82"
+    env_file:
+      - api/.env.local
+    volumes:
+      - integrations:/integrations:ro
+      - ./docker/hue-events/server.mjs:/app/server.mjs:ro
+    command: ["node", "/app/server.mjs"]
+    networks:
+      - dashboard
+
   web:
     build:
       context: .
@@ -18,6 +59,7 @@ services:
     restart: unless-stopped
     depends_on:
       - php
+      - hue-events
     ports:
       - "${DASHBOARD_PORT:-8080}:80"
     networks:
