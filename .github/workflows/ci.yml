@@ -12,7 +12,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Prepare isolated configuration
-        run: cp api/.env api/.env.local
+        run: |
+          cp api/.env.example api/.env.local
+          echo "APP_SECRET=ci-only-secret" >> api/.env.local
       - name: Build production images (includes Vue type checking)
         run: docker compose build
       - name: Start stack
